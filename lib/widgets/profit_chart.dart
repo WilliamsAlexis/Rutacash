@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../models/models.dart';
+import '../theme/app_themes.dart';
 import '../utils/formatters.dart';
 import '../utils/lima_time.dart';
 import 'glass_card.dart';
@@ -129,17 +130,17 @@ class _Selector extends StatelessWidget {
 class _LineaHoy extends StatelessWidget {
   const _LineaHoy({super.key, required this.resumen, required this.p});
   final ResumenTurno? resumen;
-  final dynamic p;
+  final RutaPalette p;
 
   @override
   Widget build(BuildContext context) {
     final r = resumen;
-    if (r == null || r.carreras.isEmpty) {
+    if (r == null || r.cobradas.isEmpty) {
       return Center(child: Text('Aún no hay carreras hoy', style: TextStyle(color: p.textoSuave)));
     }
     // Acumulado por hora desde la primera carrera hasta la hora actual.
     final porHora = <int, double>{};
-    for (final c in r.carreras) {
+    for (final c in r.cobradas) {
       final h = LimaTime.parse(c.fechaHora).hour;
       porHora[h] = (porHora[h] ?? 0) + c.monto;
     }
@@ -200,7 +201,7 @@ class _LineaHoy extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [p.acento.withValues(alpha: 0.35), p.acento.withValues(alpha: 0)],
+                colors: [p.acento.withValues(alpha: 0.35), p.acento.withValues(alpha: 0.0)],
               ),
             ),
           ),
@@ -215,7 +216,7 @@ class _LineaHoy extends StatelessWidget {
 class _Barras extends StatelessWidget {
   const _Barras({super.key, required this.dias, required this.p, required this.mes});
   final List<GananciaDia> dias;
-  final dynamic p;
+  final RutaPalette p;
   final bool mes;
 
   @override

@@ -6,6 +6,7 @@ import '../models/models.dart';
 import '../theme/app_themes.dart';
 import '../utils/formatters.dart';
 import 'glass_card.dart';
+import 'clientes_widgets.dart';
 
 /// Diálogo de confirmación genérico. Devuelve true si el usuario acepta.
 Future<bool> confirmar(
@@ -104,6 +105,8 @@ class _GastoSheetState extends State<_GastoSheet> {
 
   static const _iconos = {
     'Combustible': Icons.local_gas_station,
+    'Cambio de aceite': Icons.oil_barrel,
+    'Lavado': Icons.local_car_wash,
     'Reparación': Icons.build,
     'Repuestos': Icons.settings,
     'Comida': Icons.restaurant,
@@ -184,6 +187,10 @@ Color colorMedio(String medio, RutaPalette p) {
       return const Color(0xFF00B8D4);
     case 'Efectivo':
       return p.ingreso;
+    case 'Adelanto':
+      return const Color(0xFF26A69A);
+    case 'A cuenta': // pendiente de cobro
+      return const Color(0xFFFF7043);
     default:
       return const Color(0xFFFFB300);
   }
@@ -196,6 +203,10 @@ IconData iconoMedio(String medio) {
       return Icons.qr_code_2;
     case 'Efectivo':
       return Icons.payments_outlined;
+    case 'Adelanto':
+      return Icons.savings_outlined;
+    case 'A cuenta':
+      return Icons.hourglass_bottom;
     default:
       return Icons.more_horiz;
   }
@@ -230,7 +241,7 @@ class SelectorMedioPago extends StatelessWidget {
 }
 
 /// Monto y medio de pago elegidos para una carrera.
-typedef CarreraElegida = ({double monto, String medio});
+typedef CarreraElegida = ({double monto, String medio, int? clienteId, String? clienteNombre, bool pagada});
 
 /// Hoja inferior: elige cómo pagó (Yape, Plin, Efectivo, Otro) y toca el monto (S/3 a S/10) o "Otro monto".
 Future<CarreraElegida?> elegirMontoCarrera(BuildContext context) {
@@ -241,6 +252,8 @@ Future<CarreraElegida?> elegirMontoCarrera(BuildContext context) {
     builder: (ctx) {
       final p = paletaDe(ctx);
       var medio = estado.ultimoMedio;
+      var pagoCliente = false; // si hay cliente: ¿pagó la carrera?
+      ClienteResumen? cliente;
       return StatefulBuilder(
         builder: (ctx, setSt) => SafeArea(
           child: SingleChildScrollView(
@@ -251,9 +264,51 @@ Future<CarreraElegida?> elegirMontoCarrera(BuildContext context) {
               children: [
                 Text('Agregar carrera', style: Theme.of(ctx).textTheme.titleLarge),
                 const SizedBox(height: 12),
-                Text('¿Cómo pagó?', style: TextStyle(color: p.textoSuave)),
-                const SizedBox(height: 8),
-                SelectorMedioPago(valor: medio, onChanged: (m) => setSt(() => medio = m)),
+                // Cliente (opcional): la carrera se anota a su cuenta.
+                GlassCard(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  onTap: () async {
+                    final c = await elegirCliente(ctx);
+                    if (c != null) setSt(() => cliente = c);
+                  },
+                  child: Row(children: [
+                    Icon(cliente == null ? Icons.person_search : Icons.person, color: p.acento),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(cliente == null ? 'Cliente (opcional)' : cliente!.cliente.nombre,
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                        Text(cliente == null ? 'Toca para buscar o crear uno' : estadoSaldo(cliente!, ctx).texto,
+                            style: TextStyle(color: cliente == null ? p.textoSuave : estadoSaldo(cliente!, ctx).color, fontSize: 12)),
+                      ]),
+                    ),
+                    if (cliente != null)
+                      IconButton(onPressed: () => setSt(() => cliente = null), icon: const Icon(Icons.close)),
+                  ]),
+                ),
+                const SizedBox(height: 14),
+                if (cliente == null || pagoCliente) ...[
+                  Text('¿Cómo pagó?', style: TextStyle(color: p.textoSuave)),
+                  const SizedBox(height: 8),
+                  SelectorMedioPago(valor: medio, onChanged: (m) => setSt(() => medio = m)),
+                ],
+                if (cliente != null) ...[
+                  if (pagoCliente) const SizedBox(height: 6),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(pagoCliente ? 'Pagó esta carrera' : 'Aún no la paga', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(
+                      pagoCliente
+                          ? 'Suma a tus ingresos con el medio elegido'
+                          : cliente!.disponible > 0
+                              ? 'Se descuenta de su adelanto (disponible ${soles(cliente!.disponible)}) si le alcanza; si no, queda pendiente'
+                              : 'Queda PENDIENTE de cobro: no suma a tus ingresos hasta que pague',
+                      style: TextStyle(color: pagoCliente || cliente!.disponible > 0 ? p.textoSuave : colorMedio(medioCuenta, p), fontSize: 12),
+                    ),
+                    value: pagoCliente,
+                    onChanged: (v) => setSt(() => pagoCliente = v),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 Text('Toca el monto de la carrera', style: TextStyle(color: p.textoSuave)),
                 const SizedBox(height: 8),
@@ -269,7 +324,13 @@ Future<CarreraElegida?> elegirMontoCarrera(BuildContext context) {
                       NeonButton(
                         label: 'S/$m',
                         fontSize: 26,
-                        onPressed: () => Navigator.pop(ctx, (monto: m.toDouble(), medio: medio)),
+                        onPressed: () => Navigator.pop(ctx, (
+                          monto: m.toDouble(),
+                          medio: medio,
+                          clienteId: cliente?.cliente.id,
+                          clienteNombre: cliente?.cliente.nombre,
+                          pagada: cliente == null || pagoCliente,
+                        )),
                       ),
                   ],
                 ),
@@ -283,7 +344,15 @@ Future<CarreraElegida?> elegirMontoCarrera(BuildContext context) {
                   fontSize: 20,
                   onPressed: () async {
                     final v = await pedirMonto(ctx, titulo: 'Otro monto', boton: 'Registrar');
-                    if (v != null && ctx.mounted) Navigator.pop(ctx, (monto: v, medio: medio));
+                    if (v != null && ctx.mounted) {
+                      Navigator.pop(ctx, (
+                        monto: v,
+                        medio: medio,
+                        clienteId: cliente?.cliente.id,
+                        clienteNombre: cliente?.cliente.nombre,
+                        pagada: cliente == null || pagoCliente,
+                      ));
+                    }
                   },
                 ),
               ],
@@ -316,7 +385,10 @@ Future<CarreraElegida?> pedirCorreccionCarrera(BuildContext context, Carrera c) 
               decoration: InputDecoration(prefixText: 'S/ ', errorText: error),
             ),
             const SizedBox(height: 14),
-            SelectorMedioPago(valor: medio, onChanged: (m) => setSt(() => medio = m)),
+            if (c.clienteId == null)
+              SelectorMedioPago(valor: medio, onChanged: (m) => setSt(() => medio = m))
+            else
+              Text('De la cuenta de ${c.clienteNombre ?? "un cliente"}', style: TextStyle(color: paletaDe(ctx).textoSuave)),
           ]),
         ),
         actions: [
@@ -327,7 +399,7 @@ Future<CarreraElegida?> pedirCorreccionCarrera(BuildContext context, Carrera c) 
               if (v == null) {
                 setSt(() => error = 'Escribe un monto válido');
               } else {
-                Navigator.pop(ctx, (monto: v, medio: medio));
+                Navigator.pop(ctx, (monto: v, medio: medio, clienteId: c.clienteId, clienteNombre: c.clienteNombre, pagada: c.pagada));
               }
             },
             child: const Text('Guardar'),

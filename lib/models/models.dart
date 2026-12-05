@@ -63,12 +63,24 @@ class Turno {
 /// Medios de pago de una carrera.
 const mediosPago = ['Efectivo', 'Yape', 'Plin', 'Otro'];
 
+/// Carrera de un cliente que aún no pagó (pendiente de cobro: no suma a los ingresos).
+const medioCuenta = 'A cuenta';
+
+/// Carrera de un cliente cubierta con su adelanto.
+const medioAdelanto = 'Adelanto';
+
+/// Medios que se pueden graficar (las carreras pendientes no cuentan).
+const todosLosMedios = [...mediosPago, medioAdelanto];
+
 class Carrera {
   final int id;
   final int turnoId;
   final double monto;
   final String fechaHora;
   final String medioPago;
+  final int? clienteId;
+  final String? clienteNombre;
+  final bool pagada; // false: carrera de cliente pendiente de cobro (no suma a ingresos)
 
   const Carrera({
     required this.id,
@@ -76,6 +88,9 @@ class Carrera {
     required this.monto,
     required this.fechaHora,
     this.medioPago = 'Efectivo',
+    this.clienteId,
+    this.clienteNombre,
+    this.pagada = true,
   });
 
   factory Carrera.fromMap(Map<String, Object?> m) => Carrera(
@@ -84,10 +99,21 @@ class Carrera {
         monto: (m['monto'] as num).toDouble(),
         fechaHora: m['fecha_hora'] as String,
         medioPago: (m['medio_pago'] as String?) ?? 'Efectivo',
+        clienteId: m['cliente_id'] as int?,
+        clienteNombre: m['cliente_nombre'] as String?,
+        pagada: ((m['pagada'] as int?) ?? 1) == 1,
       );
 }
 
-const categoriasGasto = ['Combustible', 'Reparación', 'Repuestos', 'Comida', 'Otros'];
+const categoriasGasto = [
+  'Combustible',
+  'Cambio de aceite',
+  'Lavado',
+  'Reparación',
+  'Repuestos',
+  'Comida',
+  'Otros',
+];
 
 class Gasto {
   final int id;
@@ -125,6 +151,8 @@ class Movimiento {
   final String titulo;
   final String? nota;
   final String? medio; // solo ingresos
+  final String? cliente; // nombre del cliente (si la carrera es a su cuenta)
+  final bool pendiente; // carrera de cliente sin cobrar
   const Movimiento({
     required this.esIngreso,
     required this.id,
@@ -133,6 +161,8 @@ class Movimiento {
     required this.titulo,
     this.nota,
     this.medio,
+    this.cliente,
+    this.pendiente = false,
   });
 }
 
@@ -144,16 +174,21 @@ class ResumenTurno {
 
   const ResumenTurno(this.turno, this.carreras, this.gastos);
 
-  double get ingresos => carreras.fold(0.0, (s, c) => s + c.monto);
+  /// Carreras que ya suman a los ingresos (las pendientes de cobro no).
+  List<Carrera> get cobradas => carreras.where((c) => c.pagada).toList();
+  List<Carrera> get pendientes => carreras.where((c) => !c.pagada).toList();
+  double get porCobrar => pendientes.fold(0.0, (s, c) => s + c.monto);
+
+  double get ingresos => cobradas.fold(0.0, (s, c) => s + c.monto);
   double get egresos => gastos.fold(0.0, (s, g) => s + g.monto);
   double get neto => ingresos - egresos;
-  int get numCarreras => carreras.length;
-  double get promedio => carreras.isEmpty ? 0 : ingresos / carreras.length;
+  int get numCarreras => cobradas.length;
+  double get promedio => numCarreras == 0 ? 0 : ingresos / numCarreras;
 
   /// Agrupa carreras por monto: {3.0: 8, 4.0: 5}. Ordenado por monto.
   Map<double, int> get porMonto {
     final m = <double, int>{};
-    for (final c in carreras) {
+    for (final c in cobradas) {
       m[c.monto] = (m[c.monto] ?? 0) + 1;
     }
     final keys = m.keys.toList()..sort();
@@ -163,7 +198,7 @@ class ResumenTurno {
   /// Carreras y monto por medio de pago: {Yape: (3, 12.0)}.
   Map<String, ({int carreras, double total})> get porMedio {
     final m = <String, ({int carreras, double total})>{};
-    for (final c in carreras) {
+    for (final c in cobradas) {
       final a = m[c.medioPago];
       m[c.medioPago] = (carreras: (a?.carreras ?? 0) + 1, total: (a?.total ?? 0) + c.monto);
     }
@@ -175,7 +210,7 @@ class ResumenTurno {
     final l = <Movimiento>[
       for (final c in carreras)
         Movimiento(
-            esIngreso: true, id: c.id, monto: c.monto, fechaHora: c.fechaHora, titulo: 'Carrera', medio: c.medioPago),
+            esIngreso: true, id: c.id, monto: c.monto, fechaHora: c.fechaHora, titulo: 'Carrera', medio: c.medioPago, cliente: c.clienteNombre, pendiente: !c.pagada),
       for (final g in gastos)
         Movimiento(esIngreso: false, id: g.id, monto: g.monto, fechaHora: g.fechaHora, titulo: g.categoria, nota: g.nota),
     ];
@@ -191,4 +226,62 @@ class GananciaDia {
   final double egresos;
   const GananciaDia(this.dia, this.ingresos, this.egresos);
   double get neto => ingresos - egresos;
+}
+
+/// Cliente o pasajero frecuente con cuenta (adelantos y carreras a su nombre).
+class Cliente {
+  final int id;
+  final String nombre;
+  final String? telefono;
+  final String? nota;
+  const Cliente({required this.id, required this.nombre, this.telefono, this.nota});
+
+  factory Cliente.fromMap(Map<String, Object?> m) => Cliente(
+        id: m['id'] as int,
+        nombre: m['nombre'] as String,
+        telefono: m['telefono'] as String?,
+        nota: m['nota'] as String?,
+      );
+}
+
+/// Cliente con los totales de su cuenta.
+/// saldo > 0: tiene adelanto a favor · saldo < 0: te debe · 0: al día.
+class ClienteResumen {
+  final Cliente cliente;
+  final double pagado; // adelantos y pagos recibidos
+  final double consumido; // carreras descontadas del adelanto + carreras pendientes de cobro
+  final int carreras;
+  final String? ultimaActividad;
+  final double pagadas; // carreras que pagó al momento (no afectan el saldo)
+  final double pendiente; // carreras que aún no paga ni cubre su adelanto (no suman a ingresos)
+  const ClienteResumen(this.cliente, this.pagado, this.consumido, this.carreras, this.ultimaActividad,
+      {this.pagadas = 0, this.pendiente = 0});
+
+  /// Carreras descontadas de su adelanto.
+  double get usado => ((consumido - pendiente) * 100).round() / 100;
+
+  /// Adelanto que todavía no se ha usado.
+  double get disponible => ((pagado - usado) * 100).round() / 100;
+
+  double get saldo => ((pagado - consumido) * 100).round() / 100;
+}
+
+/// Línea del estado de cuenta de un cliente (carrera o pago).
+class MovimientoCuenta {
+  final bool esPago;
+  final int id;
+  final double monto;
+  final String fechaHora;
+  final String? medio;
+  final String? nota;
+  final bool pagada; // carreras: ¿la pagó en el momento?
+  const MovimientoCuenta({
+    required this.esPago,
+    required this.id,
+    required this.monto,
+    required this.fechaHora,
+    this.medio,
+    this.nota,
+    this.pagada = false,
+  });
 }

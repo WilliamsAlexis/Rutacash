@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../widgets/birthday_dialog.dart';
+import 'clientes_screen.dart';
 import 'historial_screen.dart';
 import 'home_screen.dart';
 import 'perfil_screen.dart';
 
-/// Contenedor con la barra de navegación inferior: Inicio, Historial y Perfil.
+/// Contenedor con la barra de navegación inferior: Inicio, Historial, Clientes y Perfil.
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
   @override
@@ -37,7 +38,7 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     final p = paletaDe(context);
-    const paginas = [HomeScreen(), HistorialScreen(), PerfilScreen()];
+    const paginas = [HomeScreen(), HistorialScreen(), ClientesScreen(), PerfilScreen()];
     return Scaffold(
       extendBody: true,
       body: SafeArea(
@@ -69,6 +70,7 @@ class _MainShellState extends State<MainShell> {
             destinations: const [
               NavigationDestination(icon: Icon(Icons.speed_outlined), selectedIcon: Icon(Icons.speed), label: 'Inicio'),
               NavigationDestination(icon: Icon(Icons.history), selectedIcon: Icon(Icons.history_toggle_off), label: 'Historial'),
+              NavigationDestination(icon: Icon(Icons.groups_outlined), selectedIcon: Icon(Icons.groups), label: 'Clientes'),
               NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Perfil'),
             ],
           ),

@@ -23,7 +23,7 @@ class AppDatabase {
   AppDatabase._(this._db);
   final Database _db;
 
-  static const _version = 2;
+  static const _version = 5;
   static const formatoRespaldo = 'rutacash-backup-v1';
 
   /// Abre la base. En pruebas se puede pasar [factory] y [path] (inMemoryDatabasePath).
@@ -39,6 +39,21 @@ class AppDatabase {
         onUpgrade: (db, viejo, nuevo) async {
           if (viejo < 2) {
             await db.execute("ALTER TABLE carreras ADD COLUMN medio_pago TEXT NOT NULL DEFAULT 'Efectivo'");
+          }
+          if (viejo < 3) {
+            await _crearTablasClientes(db);
+            await db.execute('ALTER TABLE carreras ADD COLUMN cliente_id INTEGER REFERENCES clientes(id) ON DELETE SET NULL');
+            await db.execute('CREATE INDEX idx_carreras_cliente ON carreras(cliente_id)');
+          }
+          if (viejo < 4) await _crearCarrerasCliente(db);
+          if (viejo < 5) {
+            // v5: las carreras de clientes viven en los turnos (pagada/pendiente) y se pueden ocultar de la cuenta.
+            await db.execute('ALTER TABLE carreras ADD COLUMN pagada INTEGER NOT NULL DEFAULT 1');
+            await db.execute('ALTER TABLE carreras ADD COLUMN en_cuenta INTEGER NOT NULL DEFAULT 1');
+            await db.execute('ALTER TABLE carreras ADD COLUMN cliente_txt TEXT');
+            await db.execute("UPDATE carreras SET pagada = 0 WHERE cliente_id IS NOT NULL AND medio_pago = 'A cuenta'");
+            await db.execute('UPDATE carreras SET cliente_txt = (SELECT nombre FROM clientes WHERE id = carreras.cliente_id) WHERE cliente_id IS NOT NULL');
+            await db.execute('DROP TABLE IF EXISTS carreras_cliente');
           }
         },
         onCreate: (db, v) async {
@@ -58,13 +73,18 @@ class AppDatabase {
               hora_apertura TEXT NOT NULL,
               hora_cierre TEXT
             )''');
+          await _crearTablasClientes(db);
           await db.execute('''
             CREATE TABLE carreras(
               id INTEGER PRIMARY KEY AUTOINCREMENT,
               turno_id INTEGER NOT NULL REFERENCES turnos(id) ON DELETE CASCADE,
               monto REAL NOT NULL CHECK (monto > 0),
               fecha_hora TEXT NOT NULL,
-              medio_pago TEXT NOT NULL DEFAULT 'Efectivo'
+              medio_pago TEXT NOT NULL DEFAULT 'Efectivo',
+              cliente_id INTEGER REFERENCES clientes(id) ON DELETE SET NULL,
+              pagada INTEGER NOT NULL DEFAULT 1,
+              en_cuenta INTEGER NOT NULL DEFAULT 1,
+              cliente_txt TEXT
             )''');
           await db.execute('''
             CREATE TABLE gastos(
@@ -88,6 +108,42 @@ class AppDatabase {
     final app = AppDatabase._(db);
     await app.cerrarTurnosVencidos();
     return app;
+  }
+
+  /// Carreras que se le anotan a un cliente directamente en su cuenta (v4), con o sin pago.
+  static Future<void> _crearCarrerasCliente(Database db) async {
+    await db.execute('''
+      CREATE TABLE carreras_cliente(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+        monto REAL NOT NULL CHECK (monto > 0),
+        fecha_hora TEXT NOT NULL,
+        pagada INTEGER NOT NULL DEFAULT 0,
+        medio TEXT
+      )''');
+    await db.execute('CREATE INDEX idx_carreras_cliente2 ON carreras_cliente(cliente_id)');
+  }
+
+  /// Clientes y sus pagos/adelantos (v3).
+  static Future<void> _crearTablasClientes(Database db) async {
+    await db.execute('''
+      CREATE TABLE clientes(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nombre TEXT NOT NULL,
+        telefono TEXT,
+        nota TEXT,
+        creado TEXT NOT NULL
+      )''');
+    await db.execute('''
+      CREATE TABLE pagos_cliente(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+        monto REAL NOT NULL CHECK (monto > 0),
+        medio TEXT NOT NULL DEFAULT 'Efectivo',
+        nota TEXT,
+        fecha_hora TEXT NOT NULL
+      )''');
+    await db.execute('CREATE INDEX idx_pagos_cliente ON pagos_cliente(cliente_id)');
   }
 
   Future<void> cerrar() => _db.close();
@@ -175,22 +231,105 @@ class AppDatabase {
 
   // ───────────────────────── Carreras ─────────────────────────
 
-  Future<void> agregarCarrera(int turnoId, double monto, [String medio = 'Efectivo']) async {
+  /// Registra una carrera.
+  ///
+  /// Si es de un cliente ([clienteId]):
+  /// - [pagada] true: la pagó ahora con [medio] y suma a los ingresos.
+  /// - [pagada] false: se descuenta de su adelanto si le alcanza (suma a los ingresos);
+  ///   si no, queda PENDIENTE de cobro y no suma a los ingresos hasta que pague.
+  Future<void> agregarCarrera(int turnoId, double monto, [String medio = 'Efectivo', int? clienteId, bool pagada = true]) async {
     if (monto <= 0) throw ArgumentError('Monto inválido');
     await _db.transaction((txn) async {
       await _exigirTurnoAbierto(txn, turnoId);
+      var medioFinal = mediosPago.contains(medio) ? medio : 'Otro';
+      var cobrada = true;
+      String? nombre;
+      if (clienteId != null) {
+        final n = await txn.query('clientes', columns: ['nombre'], where: 'id = ?', whereArgs: [clienteId]);
+        if (n.isEmpty) throw StateError('El cliente ya no existe.');
+        nombre = n.first['nombre'] as String;
+        if (!pagada) {
+          if (await _disponible(txn, clienteId) + 0.0001 >= monto) {
+            medioFinal = medioAdelanto;
+          } else {
+            medioFinal = medioCuenta;
+            cobrada = false;
+          }
+        }
+      }
       await txn.insert('carreras', {
         'turno_id': turnoId,
         'monto': monto,
         'fecha_hora': LimaTime.ahoraTexto(),
-        'medio_pago': mediosPago.contains(medio) ? medio : 'Otro',
+        'medio_pago': medioFinal,
+        'cliente_id': clienteId,
+        'cliente_txt': nombre,
+        'pagada': cobrada ? 1 : 0,
+        'en_cuenta': 1,
       });
     });
   }
 
+  /// No se puede limpiar/eliminar cuentas mientras haya carreras sin cobrar ([clienteId] null = todos los clientes).
+  Future<void> _exigirSinPendientes(DatabaseExecutor db, int? clienteId) async {
+    final r = await db.rawQuery(
+        'SELECT COUNT(*) AS n FROM carreras WHERE cliente_id ${clienteId == null ? 'IS NOT NULL' : '= ?'} AND en_cuenta = 1 AND pagada = 0',
+        [if (clienteId != null) clienteId]);
+    if ((r.first['n'] as int) > 0) {
+      throw StateError('Hay carreras pendientes de cobro. Cóbralas antes de limpiar.');
+    }
+  }
+
+  /// Adelanto disponible del cliente: adelantos recibidos − carreras que se descontaron de ellos.
+  Future<double> _disponible(DatabaseExecutor db, int clienteId) async {
+    final r = await db.rawQuery('''
+      SELECT COALESCE((SELECT SUM(monto) FROM pagos_cliente WHERE cliente_id = ?), 0)
+           - COALESCE((SELECT SUM(monto) FROM carreras
+                       WHERE cliente_id = ? AND en_cuenta = 1 AND pagada = 1 AND medio_pago = ?), 0) AS d''',
+        [clienteId, clienteId, medioAdelanto]);
+    return (r.first['d'] as num).toDouble();
+  }
+
+  /// Con un adelanto nuevo se cobran, de la más antigua a la más nueva, las carreras pendientes que alcancen.
+  Future<void> _aplicarAdelanto(DatabaseExecutor db, int clienteId) async {
+    var disp = await _disponible(db, clienteId);
+    final pend = await db.query('carreras',
+        where: 'cliente_id = ? AND en_cuenta = 1 AND pagada = 0', whereArgs: [clienteId], orderBy: 'fecha_hora, id');
+    for (final c in pend) {
+      final m = (c['monto'] as num).toDouble();
+      if (disp + 0.0001 < m) break;
+      await db.update('carreras', {'pagada': 1, 'medio_pago': medioAdelanto}, where: 'id = ?', whereArgs: [c['id']]);
+      disp -= m;
+    }
+  }
+
+  /// Corrige monto (y medio, solo en carreras sin cliente: las de cliente se corrigen desde su cuenta).
   Future<void> corregirCarrera(int id, double monto, [String medio = 'Efectivo']) async {
     if (monto <= 0) throw ArgumentError('Monto inválido');
-    await _db.update('carreras', {'monto': monto, 'medio_pago': mediosPago.contains(medio) ? medio : 'Otro'}, where: 'id = ?', whereArgs: [id]);
+    await _db.rawUpdate(
+      'UPDATE carreras SET monto = ?, medio_pago = CASE WHEN cliente_id IS NULL AND cliente_txt IS NULL THEN ? ELSE medio_pago END WHERE id = ?',
+      [monto, mediosPago.contains(medio) ? medio : 'Otro', id],
+    );
+  }
+
+  /// Corrige una carrera de la cuenta de un cliente: monto y si ya pagó (con qué medio).
+  /// Al marcarla pagada, suma a los ingresos del día al que pertenece.
+  Future<void> corregirCarreraCuenta(int id, double monto, {required bool pagada, String? medio}) async {
+    if (monto <= 0) throw ArgumentError('Monto inválido');
+    final m = pagada ? ((mediosPago.contains(medio) || medio == medioAdelanto) ? medio! : 'Efectivo') : medioCuenta;
+    await _db.update('carreras', {'monto': monto, 'pagada': pagada ? 1 : 0, 'medio_pago': m}, where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// El cliente paga todas sus carreras pendientes con [medio]: pasan a ingresos de su día. Devuelve el total cobrado.
+  Future<double> cobrarPendientes(int clienteId, String medio) async {
+    return _db.transaction((txn) async {
+      final r = await txn.rawQuery(
+          'SELECT COALESCE(SUM(monto), 0) AS t FROM carreras WHERE cliente_id = ? AND en_cuenta = 1 AND pagada = 0', [clienteId]);
+      final total = (r.first['t'] as num).toDouble();
+      await txn.update('carreras', {'pagada': 1, 'medio_pago': mediosPago.contains(medio) ? medio : 'Otro'},
+          where: 'cliente_id = ? AND en_cuenta = 1 AND pagada = 0', whereArgs: [clienteId]);
+      return total;
+    });
   }
 
   Future<void> eliminarCarrera(int id) => _db.delete('carreras', where: 'id = ?', whereArgs: [id]);
@@ -223,7 +362,10 @@ class AppDatabase {
   // ───────────────────────── Consultas ─────────────────────────
 
   Future<ResumenTurno> resumenTurno(Turno t) async {
-    final c = await _db.query('carreras', where: 'turno_id = ?', whereArgs: [t.id], orderBy: 'fecha_hora');
+    final c = await _db.rawQuery('''
+      SELECT c.*, COALESCE(cl.nombre, c.cliente_txt) AS cliente_nombre FROM carreras c
+      LEFT JOIN clientes cl ON cl.id = c.cliente_id
+      WHERE c.turno_id = ? ORDER BY c.fecha_hora''', [t.id]);
     final g = await _db.query('gastos', where: 'turno_id = ?', whereArgs: [t.id], orderBy: 'fecha_hora');
     return ResumenTurno(t, c.map(Carrera.fromMap).toList(), g.map(Gasto.fromMap).toList());
   }
@@ -232,9 +374,9 @@ class AppDatabase {
     await cerrarTurnosVencidos(); // un turno que quedó abierto se cierra a las 23:59 de su día
     final r = await _db.rawQuery('''
       SELECT t.*,
-        COALESCE((SELECT SUM(monto) FROM carreras WHERE turno_id = t.id), 0) AS ingresos,
+        COALESCE((SELECT SUM(monto) FROM carreras WHERE turno_id = t.id AND pagada = 1), 0) AS ingresos,
         COALESCE((SELECT SUM(monto) FROM gastos WHERE turno_id = t.id), 0) AS egresos,
-        (SELECT COUNT(*) FROM carreras WHERE turno_id = t.id) AS n
+        (SELECT COUNT(*) FROM carreras WHERE turno_id = t.id AND pagada = 1) AS n
       FROM turnos t ORDER BY t.fecha DESC''');
     return r
         .map((m) => TurnoLite(Turno.fromMap(m), (m['ingresos'] as num).toDouble(), (m['egresos'] as num).toDouble(),
@@ -247,7 +389,7 @@ class AppDatabase {
     final r = await _db.rawQuery('''
       SELECT c.medio_pago AS medio, COUNT(*) AS n, SUM(c.monto) AS total
       FROM carreras c JOIN turnos t ON t.id = c.turno_id
-      WHERE t.fecha >= ? AND t.fecha <= ?
+      WHERE t.fecha >= ? AND t.fecha <= ? AND c.pagada = 1
       GROUP BY c.medio_pago''', [desde, hasta]);
     return {for (final m in r) m['medio'] as String: (carreras: m['n'] as int, total: (m['total'] as num).toDouble())};
   }
@@ -258,7 +400,7 @@ class AppDatabase {
     final inicio = DateTime(hoy.year, hoy.month, hoy.day).subtract(Duration(days: dias - 1));
     final r = await _db.rawQuery('''
       SELECT t.fecha,
-        COALESCE((SELECT SUM(monto) FROM carreras WHERE turno_id = t.id), 0) AS ingresos,
+        COALESCE((SELECT SUM(monto) FROM carreras WHERE turno_id = t.id AND pagada = 1), 0) AS ingresos,
         COALESCE((SELECT SUM(monto) FROM gastos WHERE turno_id = t.id), 0) AS egresos
       FROM turnos t WHERE t.fecha >= ?''', [LimaTime.diaDe(inicio)]);
     final porFecha = {for (final m in r) m['fecha'] as String: m};
@@ -281,6 +423,8 @@ class AppDatabase {
       'exportado': LimaTime.ahoraTexto(),
       'usuario': await _db.query('usuario'),
       'turnos': await _db.query('turnos'),
+      'clientes': await _db.query('clientes'),
+      'pagos_cliente': await _db.query('pagos_cliente'),
       'carreras': await _db.query('carreras'),
       'gastos': await _db.query('gastos'),
       'ajustes': await _db.query('ajustes'),
@@ -301,15 +445,16 @@ class AppDatabase {
       throw const FormatException('El archivo no es un respaldo válido de Rutacash.');
     }
     List<Map<String, Object?>> lista(String k) =>
-        (d[k] as List).map((e) => Map<String, Object?>.from(e as Map)).toList();
+        ((d[k] as List?) ?? const []).map((e) => Map<String, Object?>.from(e as Map)).toList();
     final usuario = lista('usuario'), turnos = lista('turnos'), carreras = lista('carreras');
     final gastos = lista('gastos'), ajustes = lista('ajustes');
+    final clientes = lista('clientes'), pagosCliente = lista('pagos_cliente'); // respaldos viejos no los traen
     // Se valida el usuario creando el modelo (lanza error si faltan campos).
     for (final u in usuario) {
       Usuario.fromMap(u);
     }
     await _db.transaction((txn) async {
-      for (final t in ['gastos', 'carreras', 'turnos', 'usuario', 'ajustes']) {
+      for (final t in ['pagos_cliente', 'gastos', 'carreras', 'clientes', 'turnos', 'usuario', 'ajustes']) {
         await txn.delete(t);
       }
       for (final r in usuario) {
@@ -318,8 +463,16 @@ class AppDatabase {
       for (final r in turnos) {
         await txn.insert('turnos', r);
       }
+      for (final r in clientes) {
+        await txn.insert('clientes', r);
+      }
       for (final r in carreras) {
+        // Respaldos viejos: las carreras "A cuenta" estaban sin cobrar.
+        if (!r.containsKey('pagada') && r['medio_pago'] == medioCuenta) r['pagada'] = 0;
         await txn.insert('carreras', r);
+      }
+      for (final r in pagosCliente) {
+        await txn.insert('pagos_cliente', r);
       }
       for (final r in gastos) {
         await txn.insert('gastos', r);
@@ -330,7 +483,137 @@ class AppDatabase {
     });
   }
 
-  /// Borra turnos, carreras y gastos, pero conserva el perfil y los ajustes.
+  // ───────────────────────── Clientes ─────────────────────────
+
+  Future<int> crearCliente(String nombre, {String? telefono, String? nota}) => _db.insert('clientes', {
+        'nombre': nombre.trim(),
+        'telefono': _vacioANull(telefono),
+        'nota': _vacioANull(nota),
+        'creado': LimaTime.ahoraTexto(),
+      });
+
+  Future<void> actualizarCliente(int id, String nombre, {String? telefono, String? nota}) => _db.update(
+        'clientes',
+        {'nombre': nombre.trim(), 'telefono': _vacioANull(telefono), 'nota': _vacioANull(nota)},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+
+  /// Elimina al cliente y sus adelantos. Sus carreras se conservan en los movimientos de cada día
+  /// (y los ingresos no cambian); solo salen de la cuenta.
+  Future<void> eliminarCliente(int id) async {
+    await _db.transaction((txn) async {
+      await _exigirSinPendientes(txn, id);
+      await txn.update('carreras', {'en_cuenta': 0}, where: 'cliente_id = ?', whereArgs: [id]);
+      await txn.delete('clientes', where: 'id = ?', whereArgs: [id]);
+    });
+  }
+
+  static String? _vacioANull(String? s) => (s == null || s.trim().isEmpty) ? null : s.trim();
+  /// Clientes con su saldo, ordenados por nombre. [buscar] filtra por nombre o teléfono.
+  ///
+  /// Saldo = adelantos − carreras descontadas del adelanto − carreras pendientes de cobro.
+  /// Las carreras pagadas al momento no afectan el saldo.
+  Future<List<ClienteResumen>> clientes({String buscar = ''}) async {
+    final r = await _db.rawQuery('''
+      SELECT cl.*,
+        COALESCE((SELECT SUM(monto) FROM pagos_cliente WHERE cliente_id = cl.id), 0) AS adelantos,
+        COALESCE((SELECT SUM(monto) FROM carreras WHERE cliente_id = cl.id AND en_cuenta = 1
+                  AND pagada = 1 AND medio_pago = '$medioAdelanto'), 0) AS usado,
+        COALESCE((SELECT SUM(monto) FROM carreras WHERE cliente_id = cl.id AND en_cuenta = 1 AND pagada = 0), 0) AS pendientes,
+        COALESCE((SELECT SUM(monto) FROM carreras WHERE cliente_id = cl.id AND en_cuenta = 1
+                  AND pagada = 1 AND medio_pago <> '$medioAdelanto'), 0) AS pagadas,
+        (SELECT COUNT(*) FROM carreras WHERE cliente_id = cl.id AND en_cuenta = 1) AS n,
+        (SELECT MAX(f) FROM (
+           SELECT MAX(fecha_hora) AS f FROM carreras WHERE cliente_id = cl.id AND en_cuenta = 1
+           UNION ALL SELECT MAX(fecha_hora) FROM pagos_cliente WHERE cliente_id = cl.id)) AS ultima
+      FROM clientes cl ORDER BY cl.nombre COLLATE NOCASE''');
+    final q = buscar.trim().toLowerCase();
+    return [
+      for (final m in r)
+        if (q.isEmpty ||
+            (m['nombre'] as String).toLowerCase().contains(q) ||
+            ((m['telefono'] as String?) ?? '').contains(q))
+          ClienteResumen(
+            Cliente.fromMap(m),
+            (m['adelantos'] as num).toDouble(),
+            (m['usado'] as num).toDouble() + (m['pendientes'] as num).toDouble(),
+            m['n'] as int,
+            m['ultima'] as String?,
+            pagadas: (m['pagadas'] as num).toDouble(),
+            pendiente: (m['pendientes'] as num).toDouble(),
+          ),
+    ];
+  }
+
+  Future<ClienteResumen?> clientePorId(int id) async => (await clientes()).where((c) => c.cliente.id == id).firstOrNull;
+
+  /// Registra un adelanto del cliente (con fecha y hora actuales). Si tenía carreras pendientes,
+  /// se cobran con este adelanto, de la más antigua a la más nueva, mientras alcance.
+  Future<void> agregarPagoCliente(int clienteId, double monto, String medio, String? nota) async {
+    if (monto <= 0) throw ArgumentError('Monto inválido');
+    await _db.transaction((txn) async {
+      await txn.insert('pagos_cliente', {
+        'cliente_id': clienteId,
+        'monto': monto,
+        'medio': mediosPago.contains(medio) ? medio : 'Otro',
+        'nota': _vacioANull(nota),
+        'fecha_hora': LimaTime.ahoraTexto(),
+      });
+      await _aplicarAdelanto(txn, clienteId);
+    });
+  }
+
+  Future<void> eliminarPagoCliente(int id) => _db.delete('pagos_cliente', where: 'id = ?', whereArgs: [id]);
+
+  /// Estado de cuenta: carreras y adelantos del cliente, lo más reciente primero.
+  Future<List<MovimientoCuenta>> movimientosCliente(int clienteId) async {
+    final carreras = await _db.query('carreras', where: 'cliente_id = ? AND en_cuenta = 1', whereArgs: [clienteId]);
+    final pagos = await _db.query('pagos_cliente', where: 'cliente_id = ?', whereArgs: [clienteId]);
+    final l = <MovimientoCuenta>[
+      for (final m in carreras)
+        MovimientoCuenta(
+          esPago: false,
+          id: m['id'] as int,
+          monto: (m['monto'] as num).toDouble(),
+          fechaHora: m['fecha_hora'] as String,
+          pagada: (m['pagada'] as int) == 1,
+          medio: (m['pagada'] as int) == 1 ? m['medio_pago'] as String? : null,
+        ),
+      for (final m in pagos)
+        MovimientoCuenta(
+          esPago: true,
+          id: m['id'] as int,
+          monto: (m['monto'] as num).toDouble(),
+          fechaHora: m['fecha_hora'] as String,
+          medio: m['medio'] as String?,
+          nota: m['nota'] as String?,
+        ),
+    ];
+    l.sort((a, b) => b.fechaHora.compareTo(a.fechaHora));
+    return l;
+  }
+
+  /// Deja la cuenta del cliente en cero: borra sus adelantos y la saca del estado de cuenta.
+  /// Las carreras NO se borran de los movimientos del día, así los ingresos no cambian.
+  Future<void> limpiarCuentaCliente(int clienteId) async {
+    await _db.transaction((txn) async {
+      await _exigirSinPendientes(txn, clienteId);
+      await txn.delete('pagos_cliente', where: 'cliente_id = ?', whereArgs: [clienteId]);
+      await txn.update('carreras', {'en_cuenta': 0}, where: 'cliente_id = ?', whereArgs: [clienteId]);
+    });
+  }
+
+  /// Borra toda la lista de clientes. Sus carreras se conservan en los movimientos del día.
+  Future<void> limpiarClientes() async {
+    await _db.transaction((txn) async {
+      await _exigirSinPendientes(txn, null);
+      await txn.update('carreras', {'en_cuenta': 0}, where: 'cliente_id IS NOT NULL');
+      await txn.delete('clientes');
+    });
+  }
+
+  /// Borra turnos, carreras y gastos. Se conservan el perfil, los ajustes, los clientes y sus adelantos.
   Future<void> borrarHistorial() async {
     await _db.transaction((txn) async {
       for (final t in ['gastos', 'carreras', 'turnos']) {
@@ -339,10 +622,10 @@ class AppDatabase {
     });
   }
 
-  /// Borra absolutamente todo (datos del usuario, turnos, carreras, gastos y ajustes).
+  /// Borra absolutamente todo (datos del usuario, turnos, carreras, gastos, clientes y ajustes).
   Future<void> borrarTodo() async {
     await _db.transaction((txn) async {
-      for (final t in ['gastos', 'carreras', 'turnos', 'usuario', 'ajustes']) {
+      for (final t in ['pagos_cliente', 'gastos', 'carreras', 'clientes', 'turnos', 'usuario', 'ajustes']) {
         await txn.delete(t);
       }
     });

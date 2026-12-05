@@ -4,6 +4,7 @@ import '../app_state.dart';
 import '../models/models.dart';
 import '../utils/formatters.dart';
 import '../utils/lima_time.dart';
+import 'dialogs.dart';
 import 'glass_card.dart';
 
 /// "S/3 → 8 carreras = S/24" por cada monto, y debajo el total de carreras e ingresos.
@@ -155,25 +156,25 @@ class _ListaMovimientosState extends State<ListaMovimientos> {
               contentPadding: const EdgeInsets.symmetric(horizontal: 10),
               leading: CircleAvatar(
                 radius: 20,
-                backgroundColor: (m.esIngreso ? p.ingreso : p.egreso).withValues(alpha: 0.15),
-                child: Icon(m.esIngreso ? Icons.south_west : Icons.north_east,
-                    size: 20, color: m.esIngreso ? p.ingreso : p.egreso),
+                backgroundColor: (m.pendiente ? colorMedio(medioCuenta, p) : (m.esIngreso ? p.ingreso : p.egreso)).withValues(alpha: 0.15),
+                child: Icon(m.pendiente ? Icons.hourglass_bottom : (m.esIngreso ? Icons.south_west : Icons.north_east),
+                    size: 20, color: m.pendiente ? colorMedio(medioCuenta, p) : (m.esIngreso ? p.ingreso : p.egreso)),
               ),
               title: Text(m.titulo, style: const TextStyle(fontWeight: FontWeight.w600)),
               subtitle: Text(
-                '${LimaTime.hhmm(m.fechaHora)}${m.medio != null ? ' · ${m.medio}' : ''}${m.nota != null ? ' · ${m.nota}' : ''}',
-                style: TextStyle(color: p.textoSuave),
+                '${LimaTime.hhmm(m.fechaHora)}${m.cliente != null ? ' · Cliente: ${m.cliente}' : (m.medio != null ? ' · ${m.medio}' : '')}${m.pendiente ? ' · PENDIENTE de cobro' : (m.medio == medioAdelanto ? ' · con su adelanto' : '')}${m.nota != null ? ' · ${m.nota}' : ''}',
+                style: TextStyle(color: m.pendiente ? colorMedio(medioCuenta, p) : p.textoSuave),
               ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    '${m.esIngreso ? '+' : '-'}${soles(m.monto)}',
+                    '${m.pendiente ? '' : (m.esIngreso ? '+' : '-')}${soles(m.monto)}',
                     style: TextStyle(
                       fontFamily: 'Rajdhani',
                       fontWeight: FontWeight.w700,
                       fontSize: 20,
-                      color: m.esIngreso ? p.ingreso : p.egreso,
+                      color: m.pendiente ? colorMedio(medioCuenta, p) : (m.esIngreso ? p.ingreso : p.egreso),
                     ),
                   ),
                   if (onEditar != null || onEliminar != null)

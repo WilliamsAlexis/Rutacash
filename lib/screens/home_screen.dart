@@ -95,13 +95,15 @@ class HomeScreen extends StatelessWidget {
               final m = e.monto;
               await _seguro(context, () async {
                 HapticFeedback.lightImpact();
-                await s.agregarCarrera(m, e.medio);
+                await s.agregarCarrera(m, e.medio, e.clienteId, e.pagada);
                 if (context.mounted) {
                   ScaffoldMessenger.of(context)
                     ..hideCurrentSnackBar()
                     ..showSnackBar(SnackBar(
                       duration: const Duration(seconds: 1),
-                      content: Text('Carrera de ${soles(m)} · ${e.medio} registrada'),
+                      content: Text(e.clienteNombre == null
+                          ? 'Carrera de ${soles(m)} · ${e.medio} registrada'
+                          : 'Carrera de ${soles(m)} para ${e.clienteNombre} · ${e.pagada ? 'pagada (${e.medio})' : 'se descuenta del adelanto o queda pendiente'}'),
                     ));
                 }
               });

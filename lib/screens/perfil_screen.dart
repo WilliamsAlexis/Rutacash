@@ -272,8 +272,8 @@ class PerfilScreen extends StatelessWidget {
   Future<void> _borrarHistorial(BuildContext context, AppState s) async {
     final ok = await confirmar(context,
         titulo: 'Borrar historial',
-        mensaje: 'Se eliminarán todos tus turnos, carreras y gastos para empezar de nuevo. '
-            'Tu perfil y tu tema se conservan. Esta acción no se puede deshacer.',
+        mensaje: 'Se eliminarán todos tus turnos, carreras, gastos y carreras (incluidas las pendientes de cobro de clientes) para empezar de nuevo. '
+            'Tu perfil, tu tema y tus clientes con sus adelantos se conservan. Esta acción no se puede deshacer.',
         aceptar: 'Sí, borrar historial',
         peligro: true);
     if (!ok) return;

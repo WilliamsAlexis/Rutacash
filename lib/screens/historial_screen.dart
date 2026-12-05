@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../database/app_database.dart';
 import '../models/models.dart';
+import '../theme/app_themes.dart';
 import '../utils/formatters.dart';
 import '../utils/lima_time.dart';
 import '../widgets/glass_card.dart';
@@ -258,7 +259,7 @@ class _Calendario extends StatelessWidget {
     );
   }
 
-  Widget _celda(BuildContext context, dynamic p, DateTime d) {
+  Widget _celda(BuildContext context, RutaPalette p, DateTime d) {
     final f = LimaTime.diaDe(d);
     final trabajado = trabajados.contains(f);
     final esHoy = f == hoy;

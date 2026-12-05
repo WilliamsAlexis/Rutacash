@@ -114,6 +114,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Recarga turno y resumen de hoy desde la base de datos.
   Future<void> refrescar() async {
+    revision++;
     _diaCargado = LimaTime.hoy();
     turnoHoy = await db.turnoDeHoy();
     resumenHoy = turnoHoy == null ? null : await db.resumenTurno(turnoHoy!);
@@ -166,12 +167,21 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   // ── Movimientos ──
 
+  /// Sube cada vez que cambian datos de clientes/cuentas (las pantallas se recargan).
+  int revision = 0;
+
+  Future<void> cambioClientes() async {
+    revision++;
+    notifyListeners();
+  }
+
   /// Último medio de pago usado (se recuerda mientras la app está abierta).
   String ultimoMedio = 'Efectivo';
 
-  Future<void> agregarCarrera(double monto, String medio) async {
-    ultimoMedio = medio;
-    await db.agregarCarrera(turnoHoy!.id, monto, medio);
+  Future<void> agregarCarrera(double monto, String medio, [int? clienteId, bool pagada = true]) async {
+    if (clienteId == null || pagada) ultimoMedio = medio;
+    await db.agregarCarrera(turnoHoy!.id, monto, medio, clienteId, pagada);
+    revision++;
     await refrescar();
   }
 
@@ -182,6 +192,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> eliminarCarrera(int id) async {
     await db.eliminarCarrera(id);
+    revision++;
     await refrescar();
   }
 
@@ -214,6 +225,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> borrarHistorial() async {
     await db.borrarHistorial();
+    revision++;
     await refrescar();
   }
 
