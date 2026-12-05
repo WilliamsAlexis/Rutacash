@@ -161,7 +161,7 @@ class _ListaMovimientosState extends State<ListaMovimientos> {
               ),
               title: Text(m.titulo, style: const TextStyle(fontWeight: FontWeight.w600)),
               subtitle: Text(
-                '${LimaTime.hhmm(m.fechaHora)}${m.nota != null ? ' · ${m.nota}' : ''}',
+                '${LimaTime.hhmm(m.fechaHora)}${m.medio != null ? ' · ${m.medio}' : ''}${m.nota != null ? ' · ${m.nota}' : ''}',
                 style: TextStyle(color: p.textoSuave),
               ),
               trailing: Row(

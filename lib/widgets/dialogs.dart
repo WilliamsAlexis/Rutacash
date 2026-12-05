@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../models/models.dart';
+import '../theme/app_themes.dart';
 import '../utils/formatters.dart';
 import 'glass_card.dart';
 
@@ -174,52 +175,165 @@ class _GastoSheetState extends State<_GastoSheet> {
   }
 }
 
-/// Hoja inferior con botones de monto (S/3 a S/10) y "Otro monto". Devuelve el monto elegido.
-Future<double?> elegirMontoCarrera(BuildContext context) {
-  return showModalBottomSheet<double>(
+/// Colores fijos por medio de pago (se usan en chips, lista y gráfico).
+Color colorMedio(String medio, RutaPalette p) {
+  switch (medio) {
+    case 'Yape':
+      return const Color(0xFF9C4DFF);
+    case 'Plin':
+      return const Color(0xFF00B8D4);
+    case 'Efectivo':
+      return p.ingreso;
+    default:
+      return const Color(0xFFFFB300);
+  }
+}
+
+IconData iconoMedio(String medio) {
+  switch (medio) {
+    case 'Yape':
+    case 'Plin':
+      return Icons.qr_code_2;
+    case 'Efectivo':
+      return Icons.payments_outlined;
+    default:
+      return Icons.more_horiz;
+  }
+}
+
+/// Selector de medio de pago (Efectivo, Yape, Plin, Otro).
+class SelectorMedioPago extends StatelessWidget {
+  const SelectorMedioPago({super.key, required this.valor, required this.onChanged});
+  final String valor;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = paletaDe(context);
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final m in mediosPago)
+          ChoiceChip(
+            avatar: Icon(iconoMedio(m), size: 18, color: valor == m ? Colors.white : colorMedio(m, p)),
+            label: Text(m),
+            selected: valor == m,
+            selectedColor: colorMedio(m, p),
+            showCheckmark: false,
+            labelStyle: TextStyle(color: valor == m ? Colors.white : p.texto, fontWeight: FontWeight.w700),
+            onSelected: (_) => onChanged(m),
+          ),
+      ],
+    );
+  }
+}
+
+/// Monto y medio de pago elegidos para una carrera.
+typedef CarreraElegida = ({double monto, String medio});
+
+/// Hoja inferior: elige cómo pagó (Yape, Plin, Efectivo, Otro) y toca el monto (S/3 a S/10) o "Otro monto".
+Future<CarreraElegida?> elegirMontoCarrera(BuildContext context) {
+  final estado = AppScope.of(context);
+  return showModalBottomSheet<CarreraElegida>(
     context: context,
+    isScrollControlled: true,
     builder: (ctx) {
       final p = paletaDe(ctx);
-      return SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Agregar carrera', style: Theme.of(ctx).textTheme.titleLarge),
-              const SizedBox(height: 4),
-              Text('Toca el monto de la carrera', style: TextStyle(color: p.textoSuave)),
-              const SizedBox(height: 14),
-              GridView.count(
-                crossAxisCount: 4,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                childAspectRatio: 1.25,
-                children: [
-                  for (var m = 3; m <= 10; m++)
-                    NeonButton(label: 'S/$m', fontSize: 26, onPressed: () => Navigator.pop(ctx, m.toDouble())),
-                ],
-              ),
-              const SizedBox(height: 12),
-              NeonButton(
-                label: 'Otro monto',
-                icon: Icons.dialpad,
-                outlined: true,
-                color: p.acento2,
-                height: 58,
-                fontSize: 20,
-                onPressed: () async {
-                  final v = await pedirMonto(ctx, titulo: 'Otro monto', boton: 'Registrar');
-                  if (v != null && ctx.mounted) Navigator.pop(ctx, v);
-                },
-              ),
-            ],
+      var medio = estado.ultimoMedio;
+      return StatefulBuilder(
+        builder: (ctx, setSt) => SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Agregar carrera', style: Theme.of(ctx).textTheme.titleLarge),
+                const SizedBox(height: 12),
+                Text('¿Cómo pagó?', style: TextStyle(color: p.textoSuave)),
+                const SizedBox(height: 8),
+                SelectorMedioPago(valor: medio, onChanged: (m) => setSt(() => medio = m)),
+                const SizedBox(height: 16),
+                Text('Toca el monto de la carrera', style: TextStyle(color: p.textoSuave)),
+                const SizedBox(height: 8),
+                GridView.count(
+                  crossAxisCount: 4,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 10,
+                  childAspectRatio: 1.25,
+                  children: [
+                    for (var m = 3; m <= 10; m++)
+                      NeonButton(
+                        label: 'S/$m',
+                        fontSize: 26,
+                        onPressed: () => Navigator.pop(ctx, (monto: m.toDouble(), medio: medio)),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                NeonButton(
+                  label: 'Otro monto',
+                  icon: Icons.dialpad,
+                  outlined: true,
+                  color: p.acento2,
+                  height: 58,
+                  fontSize: 20,
+                  onPressed: () async {
+                    final v = await pedirMonto(ctx, titulo: 'Otro monto', boton: 'Registrar');
+                    if (v != null && ctx.mounted) Navigator.pop(ctx, (monto: v, medio: medio));
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       );
     },
+  );
+}
+
+/// Corregir una carrera: monto y medio de pago.
+Future<CarreraElegida?> pedirCorreccionCarrera(BuildContext context, Carrera c) {
+  final ctrl = TextEditingController(text: _num(c.monto));
+  var medio = c.medioPago;
+  String? error;
+  return showDialog<CarreraElegida>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setSt) => AlertDialog(
+        title: const Text('Corregir carrera'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+              style: const TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 36),
+              decoration: InputDecoration(prefixText: 'S/ ', errorText: error),
+            ),
+            const SizedBox(height: 14),
+            SelectorMedioPago(valor: medio, onChanged: (m) => setSt(() => medio = m)),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          FilledButton(
+            onPressed: () {
+              final v = parseMonto(ctrl.text);
+              if (v == null) {
+                setSt(() => error = 'Escribe un monto válido');
+              } else {
+                Navigator.pop(ctx, (monto: v, medio: medio));
+              }
+            },
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    ),
   );
 }

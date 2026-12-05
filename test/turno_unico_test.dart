@@ -91,6 +91,19 @@ void main() {
     expect(r.promedio, 3.75);
   });
 
+  test('medios de pago: se agrupan por Yape, Plin, Efectivo y Otro', () async {
+    final t = await db.aperturarHoy();
+    await db.agregarCarrera(t.id, 3, 'Yape');
+    await db.agregarCarrera(t.id, 4, 'Yape');
+    await db.agregarCarrera(t.id, 5, 'Efectivo');
+    await db.agregarCarrera(t.id, 6, 'Plin');
+    final r = await db.resumenTurno(t);
+    expect(r.porMedio['Yape'], (carreras: 2, total: 7.0));
+    final mes = await db.mediosPagoEntre('2025-03-01', '2025-03-31');
+    expect(mes['Efectivo']!.carreras, 1);
+    expect(mes['Plin']!.total, 6);
+  });
+
   test('respaldo: exportar y restaurar conserva los datos', () async {
     final t = await db.aperturarHoy();
     await db.agregarCarrera(t.id, 6);

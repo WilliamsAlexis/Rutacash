@@ -60,19 +60,30 @@ class Turno {
       );
 }
 
+/// Medios de pago de una carrera.
+const mediosPago = ['Efectivo', 'Yape', 'Plin', 'Otro'];
+
 class Carrera {
   final int id;
   final int turnoId;
   final double monto;
   final String fechaHora;
+  final String medioPago;
 
-  const Carrera({required this.id, required this.turnoId, required this.monto, required this.fechaHora});
+  const Carrera({
+    required this.id,
+    required this.turnoId,
+    required this.monto,
+    required this.fechaHora,
+    this.medioPago = 'Efectivo',
+  });
 
   factory Carrera.fromMap(Map<String, Object?> m) => Carrera(
         id: m['id'] as int,
         turnoId: m['turno_id'] as int,
         monto: (m['monto'] as num).toDouble(),
         fechaHora: m['fecha_hora'] as String,
+        medioPago: (m['medio_pago'] as String?) ?? 'Efectivo',
       );
 }
 
@@ -113,7 +124,7 @@ class Movimiento {
   final String fechaHora;
   final String titulo;
   final String? nota;
-
+  final String? medio; // solo ingresos
   const Movimiento({
     required this.esIngreso,
     required this.id,
@@ -121,6 +132,7 @@ class Movimiento {
     required this.fechaHora,
     required this.titulo,
     this.nota,
+    this.medio,
   });
 }
 
@@ -148,11 +160,22 @@ class ResumenTurno {
     return {for (final k in keys) k: m[k]!};
   }
 
+  /// Carreras y monto por medio de pago: {Yape: (3, 12.0)}.
+  Map<String, ({int carreras, double total})> get porMedio {
+    final m = <String, ({int carreras, double total})>{};
+    for (final c in carreras) {
+      final a = m[c.medioPago];
+      m[c.medioPago] = (carreras: (a?.carreras ?? 0) + 1, total: (a?.total ?? 0) + c.monto);
+    }
+    return m;
+  }
+
   /// Movimientos mezclados, más recientes primero.
   List<Movimiento> get movimientos {
     final l = <Movimiento>[
       for (final c in carreras)
-        Movimiento(esIngreso: true, id: c.id, monto: c.monto, fechaHora: c.fechaHora, titulo: 'Carrera'),
+        Movimiento(
+            esIngreso: true, id: c.id, monto: c.monto, fechaHora: c.fechaHora, titulo: 'Carrera', medio: c.medioPago),
       for (final g in gastos)
         Movimiento(esIngreso: false, id: g.id, monto: g.monto, fechaHora: g.fechaHora, titulo: g.categoria, nota: g.nota),
     ];

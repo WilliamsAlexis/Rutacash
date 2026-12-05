@@ -8,6 +8,7 @@ import '../utils/lima_time.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/foto_perfil.dart';
 import '../widgets/glass_card.dart';
+import '../widgets/medios_pago_chart.dart';
 import '../widgets/profit_chart.dart';
 import '../widgets/turno_widgets.dart';
 
@@ -89,17 +90,18 @@ class HomeScreen extends StatelessWidget {
             height: 74,
             fontSize: 26,
             onPressed: () async {
-              final m = await elegirMontoCarrera(context);
-              if (m == null || !context.mounted) return;
+              final e = await elegirMontoCarrera(context);
+              if (e == null || !context.mounted) return;
+              final m = e.monto;
               await _seguro(context, () async {
                 HapticFeedback.lightImpact();
-                await s.agregarCarrera(m);
+                await s.agregarCarrera(m, e.medio);
                 if (context.mounted) {
                   ScaffoldMessenger.of(context)
                     ..hideCurrentSnackBar()
                     ..showSnackBar(SnackBar(
                       duration: const Duration(seconds: 1),
-                      content: Text('Carrera de ${soles(m)} registrada'),
+                      content: Text('Carrera de ${soles(m)} · ${e.medio} registrada'),
                     ));
                 }
               });
@@ -125,6 +127,8 @@ class HomeScreen extends StatelessWidget {
 
         if (r != null) ...[
           ResumenPorMonto(resumen: r, plegable: true),
+          const SizedBox(height: 14),
+          MediosPagoCard(titulo: 'Medios de pago (hoy)', datos: r.porMedio, plegable: true),
           const SizedBox(height: 14),
         ],
 
@@ -167,8 +171,9 @@ class HomeScreen extends StatelessWidget {
 
   Future<void> _corregir(BuildContext context, AppState s, ResumenTurno r, Movimiento m) async {
     if (m.esIngreso) {
-      final v = await pedirMonto(context, titulo: 'Corregir carrera', inicial: m.monto);
-      if (v != null && context.mounted) await _seguro(context, () => s.corregirCarrera(m.id, v));
+      final c = r.carreras.firstWhere((x) => x.id == m.id);
+      final v = await pedirCorreccionCarrera(context, c);
+      if (v != null && context.mounted) await _seguro(context, () => s.corregirCarrera(m.id, v.monto, v.medio));
     } else {
       final g = r.gastos.firstWhere((x) => x.id == m.id);
       final d = await pedirGasto(context, existente: g);

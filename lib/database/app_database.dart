@@ -23,7 +23,7 @@ class AppDatabase {
   AppDatabase._(this._db);
   final Database _db;
 
-  static const _version = 1;
+  static const _version = 2;
   static const formatoRespaldo = 'rutacash-backup-v1';
 
   /// Abre la base. En pruebas se puede pasar [factory] y [path] (inMemoryDatabasePath).
@@ -35,6 +35,12 @@ class AppDatabase {
       options: OpenDatabaseOptions(
         version: _version,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+        // v2: medio de pago en las carreras (las anteriores quedan como Efectivo).
+        onUpgrade: (db, viejo, nuevo) async {
+          if (viejo < 2) {
+            await db.execute("ALTER TABLE carreras ADD COLUMN medio_pago TEXT NOT NULL DEFAULT 'Efectivo'");
+          }
+        },
         onCreate: (db, v) async {
           await db.execute('''
             CREATE TABLE usuario(
@@ -57,7 +63,8 @@ class AppDatabase {
               id INTEGER PRIMARY KEY AUTOINCREMENT,
               turno_id INTEGER NOT NULL REFERENCES turnos(id) ON DELETE CASCADE,
               monto REAL NOT NULL CHECK (monto > 0),
-              fecha_hora TEXT NOT NULL
+              fecha_hora TEXT NOT NULL,
+              medio_pago TEXT NOT NULL DEFAULT 'Efectivo'
             )''');
           await db.execute('''
             CREATE TABLE gastos(
@@ -168,17 +175,22 @@ class AppDatabase {
 
   // ───────────────────────── Carreras ─────────────────────────
 
-  Future<void> agregarCarrera(int turnoId, double monto) async {
+  Future<void> agregarCarrera(int turnoId, double monto, [String medio = 'Efectivo']) async {
     if (monto <= 0) throw ArgumentError('Monto inválido');
     await _db.transaction((txn) async {
       await _exigirTurnoAbierto(txn, turnoId);
-      await txn.insert('carreras', {'turno_id': turnoId, 'monto': monto, 'fecha_hora': LimaTime.ahoraTexto()});
+      await txn.insert('carreras', {
+        'turno_id': turnoId,
+        'monto': monto,
+        'fecha_hora': LimaTime.ahoraTexto(),
+        'medio_pago': mediosPago.contains(medio) ? medio : 'Otro',
+      });
     });
   }
 
-  Future<void> corregirCarrera(int id, double monto) async {
+  Future<void> corregirCarrera(int id, double monto, [String medio = 'Efectivo']) async {
     if (monto <= 0) throw ArgumentError('Monto inválido');
-    await _db.update('carreras', {'monto': monto}, where: 'id = ?', whereArgs: [id]);
+    await _db.update('carreras', {'monto': monto, 'medio_pago': mediosPago.contains(medio) ? medio : 'Otro'}, where: 'id = ?', whereArgs: [id]);
   }
 
   Future<void> eliminarCarrera(int id) => _db.delete('carreras', where: 'id = ?', whereArgs: [id]);
@@ -228,6 +240,16 @@ class AppDatabase {
         .map((m) => TurnoLite(Turno.fromMap(m), (m['ingresos'] as num).toDouble(), (m['egresos'] as num).toDouble(),
             m['n'] as int))
         .toList();
+  }
+
+  /// Carreras y total por medio de pago entre dos fechas (yyyy-MM-dd, inclusive).
+  Future<Map<String, ({int carreras, double total})>> mediosPagoEntre(String desde, String hasta) async {
+    final r = await _db.rawQuery('''
+      SELECT c.medio_pago AS medio, COUNT(*) AS n, SUM(c.monto) AS total
+      FROM carreras c JOIN turnos t ON t.id = c.turno_id
+      WHERE t.fecha >= ? AND t.fecha <= ?
+      GROUP BY c.medio_pago''', [desde, hasta]);
+    return {for (final m in r) m['medio'] as String: (carreras: m['n'] as int, total: (m['total'] as num).toDouble())};
   }
 
   /// Ganancia por día de los últimos [dias] días (incluye hoy). Días sin turno = 0.
