@@ -101,21 +101,27 @@ class PerfilScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 2.3,
-          children: [
-            for (final t in temas)
-              _TemaTile(
-                t: t.enModo(s.theme.modoClaro),
-                activo: t.id == s.theme.idColor,
-                onTap: () => s.theme.elegir(t.id),
-              ),
-          ],
+        // Dos columnas de altura fija (sin huecos sobrantes).
+        LayoutBuilder(
+          builder: (context, c) {
+            final ancho = (c.maxWidth - 10) / 2;
+            return Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final t in temas)
+                  SizedBox(
+                    width: ancho,
+                    height: 62,
+                    child: _TemaTile(
+                      t: t.enModo(s.theme.modoClaro),
+                      activo: t.id == s.theme.idColor,
+                      onTap: () => s.theme.elegir(t.id),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
         const SizedBox(height: 20),
 
