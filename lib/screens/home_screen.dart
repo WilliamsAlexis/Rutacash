@@ -66,6 +66,14 @@ class HomeScreen extends StatelessWidget {
             });
           },
           onCerrar: () => _cerrar(context, s),
+          onReabrir: () async {
+            final ok = await confirmar(context,
+                titulo: 'Reabrir turno',
+                mensaje: '¿Reabrir el turno de hoy para registrar más movimientos? Seguirá siendo el mismo turno.',
+                aceptar: 'Sí, reabrir');
+            if (!ok || !context.mounted) return;
+            await _seguro(context, s.reabrirTurno);
+          },
         ),
         const SizedBox(height: 14),
 
@@ -200,10 +208,11 @@ class _Aviso extends StatelessWidget {
 
 /// Botón "Aperturar mi día" / estado del turno de hoy.
 class _TarjetaTurno extends StatelessWidget {
-  const _TarjetaTurno({required this.turno, required this.onAperturar, required this.onCerrar});
+  const _TarjetaTurno({required this.turno, required this.onAperturar, required this.onCerrar, required this.onReabrir});
   final Turno? turno;
   final VoidCallback onAperturar;
   final VoidCallback onCerrar;
+  final VoidCallback onReabrir;
 
   @override
   Widget build(BuildContext context) {
@@ -242,6 +251,10 @@ class _TarjetaTurno extends StatelessWidget {
               ),
             ],
           ),
+          if (!t.abierto) ...[
+            const SizedBox(height: 12),
+            NeonButton(label: 'Reabrir turno de hoy', icon: Icons.lock_open, outlined: true, height: 52, fontSize: 19, onPressed: onReabrir),
+          ],
           if (t.abierto) ...[
             const SizedBox(height: 12),
             NeonButton(label: 'Cerrar turno', icon: Icons.stop_circle_outlined, outlined: true, height: 52, fontSize: 19, onPressed: onCerrar),

@@ -26,15 +26,15 @@ void main() {
   test('solo se puede aperturar un turno por día', () async {
     final t = await db.aperturarHoy();
     expect(t.fecha, '2025-03-14');
-    expect(() => db.aperturarHoy(), throwsStateError);
+    await expectLater(() => db.aperturarHoy(), throwsStateError);
     expect((await db.turnoDeHoy())!.id, t.id);
   });
 
   test('después de cerrar el turno tampoco se puede reaperturar el mismo día', () async {
     final t = await db.aperturarHoy();
     await db.cerrarTurno(t.id);
-    expect(() => db.aperturarHoy(), throwsStateError);
-    expect(() => db.agregarCarrera(t.id, 3), throwsStateError); // cerrado: no registra
+    await expectLater(() => db.aperturarHoy(), throwsStateError);
+    await expectLater(() => db.agregarCarrera(t.id, 3), throwsStateError); // cerrado: no registra
   });
 
   test('al cambiar la fecha (medianoche de Lima) se habilita un turno nuevo en cero', () async {
@@ -45,7 +45,7 @@ void main() {
     // 23:59 en Lima: todavía es el mismo día.
     ahoraUtc = DateTime.utc(2025, 3, 15, 4, 59);
     expect(LimaTime.hoy(), '2025-03-14');
-    expect(() => db.aperturarHoy(), throwsStateError);
+    await expectLater(() => db.aperturarHoy(), throwsStateError);
 
     // 00:00 en Lima: nuevo día.
     ahoraUtc = DateTime.utc(2025, 3, 15, 5, 0);
@@ -62,7 +62,20 @@ void main() {
     final r1 = await db.resumenTurno((await db.historial()).last.turno);
     expect(r1.turno.abierto, false);
     expect(r1.ingresos, 8);
-    expect(() => db.agregarCarrera(t1.id, 4), throwsStateError);
+    await expectLater(() => db.agregarCarrera(t1.id, 4), throwsStateError);
+  });
+
+  test('se puede reabrir el turno de hoy, pero no el de días anteriores', () async {
+    final t1 = await db.aperturarHoy();
+    await db.cerrarTurno(t1.id);
+    await db.reabrirTurno(t1.id);
+    await db.agregarCarrera(t1.id, 4); // ahora sí registra
+    expect((await db.turnoDeHoy())!.abierto, true);
+    await expectLater(() => db.aperturarHoy(), throwsStateError); // sigue siendo un solo turno por día
+
+    await db.cerrarTurno(t1.id);
+    ahoraUtc = DateTime.utc(2025, 3, 15, 5, 0); // día siguiente
+    await expectLater(() => db.reabrirTurno(t1.id), throwsStateError);
   });
 
   test('resumen agrupa carreras por monto y calcula ganancia neta', () async {
@@ -86,7 +99,7 @@ void main() {
     expect(await db.turnoDeHoy(), isNull);
     await db.importarJson(json);
     expect((await db.resumenTurno((await db.turnoDeHoy())!)).ingresos, 6);
-    expect(() => db.importarJson('no es json'), throwsFormatException);
+    await expectLater(() => db.importarJson('no es json'), throwsFormatException);
   });
 
   test('cumpleaños: compara solo día y mes', () {

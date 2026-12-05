@@ -158,7 +158,7 @@ class _LineaHoy extends StatelessWidget {
         minY: 0,
         gridData: FlGridData(
           drawVerticalLine: false,
-          getDrawingHorizontalLine: (_) => FlLine(color: p.textoSuave.withOpacity(0.15), strokeWidth: 1),
+          getDrawingHorizontalLine: (_) => FlLine(color: p.textoSuave.withValues(alpha: 0.15), strokeWidth: 1),
         ),
         borderData: FlBorderData(show: false),
         titlesData: FlTitlesData(
@@ -200,7 +200,7 @@ class _LineaHoy extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [p.acento.withOpacity(0.35), p.acento.withOpacity(0)],
+                colors: [p.acento.withValues(alpha: 0.35), p.acento.withValues(alpha: 0)],
               ),
             ),
           ),
@@ -232,7 +232,7 @@ class _Barras extends StatelessWidget {
         minY: minY < 0 ? minY * 1.15 : 0,
         gridData: FlGridData(
           drawVerticalLine: false,
-          getDrawingHorizontalLine: (_) => FlLine(color: p.textoSuave.withOpacity(0.15), strokeWidth: 1),
+          getDrawingHorizontalLine: (_) => FlLine(color: p.textoSuave.withValues(alpha: 0.15), strokeWidth: 1),
         ),
         borderData: FlBorderData(show: false),
         barTouchData: BarTouchData(

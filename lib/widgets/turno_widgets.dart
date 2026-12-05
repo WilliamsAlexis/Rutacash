@@ -60,7 +60,7 @@ class _ResumenPorMontoState extends State<ResumenPorMonto> {
                       padding: const EdgeInsets.symmetric(vertical: 4),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: p.acento.withOpacity(0.15),
+                        color: p.acento.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(color: p.borde),
                       ),
@@ -155,7 +155,7 @@ class _ListaMovimientosState extends State<ListaMovimientos> {
               contentPadding: const EdgeInsets.symmetric(horizontal: 10),
               leading: CircleAvatar(
                 radius: 20,
-                backgroundColor: (m.esIngreso ? p.ingreso : p.egreso).withOpacity(0.15),
+                backgroundColor: (m.esIngreso ? p.ingreso : p.egreso).withValues(alpha: 0.15),
                 child: Icon(m.esIngreso ? Icons.south_west : Icons.north_east,
                     size: 20, color: m.esIngreso ? p.ingreso : p.egreso),
               ),

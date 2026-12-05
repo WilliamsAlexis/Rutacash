@@ -88,6 +88,19 @@ class PerfilScreen extends StatelessWidget {
         // ── Apariencia ──
         Text('Apariencia', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<bool>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: false, icon: Icon(Icons.dark_mode), label: Text('Oscuro')),
+              ButtonSegment(value: true, icon: Icon(Icons.light_mode), label: Text('Claro')),
+            ],
+            selected: {s.theme.modoClaro},
+            onSelectionChanged: (v) => s.theme.elegirModo(v.first),
+          ),
+        ),
+        const SizedBox(height: 12),
         GridView.count(
           crossAxisCount: 2,
           shrinkWrap: true,
@@ -95,7 +108,14 @@ class PerfilScreen extends StatelessWidget {
           mainAxisSpacing: 10,
           crossAxisSpacing: 10,
           childAspectRatio: 2.3,
-          children: [for (final t in temas) _TemaTile(t: t, activo: t.id == p.id, onTap: () => s.theme.elegir(t.id))],
+          children: [
+            for (final t in temas)
+              _TemaTile(
+                t: t.enModo(s.theme.modoClaro),
+                activo: t.id == s.theme.idColor,
+                onTap: () => s.theme.elegir(t.id),
+              ),
+          ],
         ),
         const SizedBox(height: 20),
 
@@ -215,7 +235,7 @@ class PerfilScreen extends StatelessWidget {
       final f = File('${dir.path}/rutacash-respaldo-$sello.json');
       await f.writeAsString(json);
       // Abre el menú de Android para guardar el archivo (Archivos, Drive, WhatsApp, etc.).
-      await Share.shareXFiles([XFile(f.path)], subject: 'Respaldo Rutacash');
+      await SharePlus.instance.share(ShareParams(files: [XFile(f.path)], subject: 'Respaldo Rutacash'));
       if (await f.exists()) await f.delete(); // no dejar archivos temporales
     } catch (e) {
       if (context.mounted) _msg(context, 'No se pudo exportar: $e');
@@ -285,8 +305,8 @@ class _TemaTile extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
         gradient: LinearGradient(colors: [t.fondoA, t.fondoB]),
-        border: Border.all(color: activo ? t.acento : t.acento.withOpacity(0.25), width: activo ? 2.4 : 1),
-        boxShadow: activo ? [BoxShadow(color: t.acento.withOpacity(0.45), blurRadius: 16)] : null,
+        border: Border.all(color: activo ? t.acento : t.acento.withValues(alpha: 0.25), width: activo ? 2.4 : 1),
+        boxShadow: activo ? [BoxShadow(color: t.acento.withValues(alpha: 0.45), blurRadius: 16)] : null,
       ),
       child: Material(
         color: Colors.transparent,

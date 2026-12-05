@@ -37,9 +37,9 @@ class _RecortarFotoScreenState extends State<RecortarFotoScreen> {
     final nuevo = (actual * factor).clamp(0.4, 8.0);
     final f = nuevo / actual;
     m
-      ..translate(c, c)
-      ..scale(f)
-      ..translate(-c, -c);
+      ..translateByDouble(c, c, 0, 1)
+      ..scaleByDouble(f, f, f, 1)
+      ..translateByDouble(-c, -c, 0, 1);
     _controlador.value = m;
   }
 
@@ -164,7 +164,7 @@ class _MascaraCirculo extends CustomPainter {
       ..addRect(Offset.zero & size)
       ..addOval(Rect.fromCircle(center: centro, radius: r))
       ..fillType = PathFillType.evenOdd;
-    canvas.drawPath(fondo, Paint()..color = Colors.black.withOpacity(0.65));
+    canvas.drawPath(fondo, Paint()..color = Colors.black.withValues(alpha: 0.65));
     canvas.drawCircle(
       centro,
       r - 1,

@@ -46,7 +46,7 @@ flutter build apk --release
 #   -> build\app\outputs\flutter-apk\app-release.apk
 ```
 
-Regenerar el ícono (opcional): `node tool/generate_icons.js` y luego
+Regenerar el ícono (opcional): `node tool/generate_icons.js` (deja el ícono en assets/icon y las fuentes en tool/arte) y luego
 `dart run flutter_launcher_icons` y `dart run flutter_native_splash:create`.
 
 Pruebas: `flutter test` (necesitan la librería nativa de SQLite en el PC: en Windows copia `sqlite3.dll` junto al ejecutable de Dart/Flutter o ponla en el PATH).

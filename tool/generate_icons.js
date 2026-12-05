@@ -3,7 +3,9 @@
  *
  *   node tool/generate_icons.js
  *
- * Produce en assets/icon/:
+ * Produce:
+ *   assets/icon/icon.png  (se usa dentro de la app)
+ *   tool/arte/ (solo para generar íconos; no va en el APK):
  *   icon.png             1024x1024  ícono completo (fondo azul oscuro + moneda neón "S/" + ruta con destello)
  *   icon_foreground.png  1024x1024  fondo transparente, dibujo dentro de la zona segura (66%) del ícono adaptativo
  *   icon.svg                         versión vectorial del mismo diseño
@@ -17,6 +19,8 @@ const zlib = require('zlib');
 
 const OUT = path.join(__dirname, '..', 'assets', 'icon');
 fs.mkdirSync(OUT, { recursive: true });
+const ARTE = path.join(__dirname, 'arte'); // fuentes del ícono (no se empaquetan en la app)
+fs.mkdirSync(ARTE, { recursive: true });
 
 const FONDO_ADAPTATIVO = '#0A0E24';
 const CIAN = [0, 229, 255];
@@ -208,7 +212,7 @@ const N = 1024;
 // Ícono completo (con un pequeño margen para que respire).
 fs.writeFileSync(path.join(OUT, 'icon.png'), png(N, render(N, { escala: 0.95, conFondo: true })));
 // Primer plano del ícono adaptativo: contenido dentro de la zona segura (66%) del lienzo.
-fs.writeFileSync(path.join(OUT, 'icon_foreground.png'), png(N, render(N, { escala: 0.6, conFondo: false })));
-fs.writeFileSync(path.join(OUT, 'icon.svg'), svg());
-fs.writeFileSync(path.join(OUT, 'icon_background.txt'), FONDO_ADAPTATIVO + '\n');
+fs.writeFileSync(path.join(ARTE, 'icon_foreground.png'), png(N, render(N, { escala: 0.6, conFondo: false })));
+fs.writeFileSync(path.join(ARTE, 'icon.svg'), svg());
+fs.writeFileSync(path.join(ARTE, 'icon_background.txt'), FONDO_ADAPTATIVO + '\n');
 console.log('Íconos generados en', OUT, '| fondo adaptativo:', FONDO_ADAPTATIVO);

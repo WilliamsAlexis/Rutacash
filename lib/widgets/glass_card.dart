@@ -19,12 +19,12 @@ class FondoNeon extends StatelessWidget {
           Positioned(
             top: -120,
             right: -90,
-            child: _Halo(color: p.acento.withOpacity(p.claro ? 0.18 : 0.20), size: 320),
+            child: _Halo(color: p.acento.withValues(alpha: p.claro ? 0.18 : 0.20), size: 320),
           ),
           Positioned(
             bottom: -140,
             left: -110,
-            child: _Halo(color: p.acento2.withOpacity(p.claro ? 0.16 : 0.18), size: 360),
+            child: _Halo(color: p.acento2.withValues(alpha: p.claro ? 0.16 : 0.18), size: 360),
           ),
           child,
         ],
@@ -43,7 +43,7 @@ class _Halo extends StatelessWidget {
         height: size,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          gradient: RadialGradient(colors: [color, color.withOpacity(0)]),
+          gradient: RadialGradient(colors: [color, color.withValues(alpha: 0)]),
         ),
       );
 }
@@ -74,7 +74,7 @@ class GlassCard extends StatelessWidget {
         borderRadius: borderRadius,
         boxShadow: [
           BoxShadow(
-            color: p.acento.withOpacity(glow ? 0.28 : 0.10),
+            color: p.acento.withValues(alpha: glow ? 0.28 : 0.10),
             blurRadius: glow ? 26 : 14,
             spreadRadius: glow ? 1 : 0,
           ),
@@ -141,7 +141,7 @@ class NeonButton extends StatelessWidget {
           border: outlined ? Border.all(color: color ?? p.acento, width: 1.6) : null,
           boxShadow: outlined || !habilitado
               ? null
-              : [BoxShadow(color: (color ?? p.acento).withOpacity(0.45), blurRadius: 22, spreadRadius: 0.5)],
+              : [BoxShadow(color: (color ?? p.acento).withValues(alpha: 0.45), blurRadius: 22, spreadRadius: 0.5)],
         ),
         child: Material(
           color: Colors.transparent,

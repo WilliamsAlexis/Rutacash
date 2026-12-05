@@ -16,11 +16,11 @@ class FotoPerfil extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         border: Border.all(color: p.acento, width: 2),
-        boxShadow: [BoxShadow(color: p.acento.withOpacity(0.4), blurRadius: 14)],
+        boxShadow: [BoxShadow(color: p.acento.withValues(alpha: 0.4), blurRadius: 14)],
       ),
       child: CircleAvatar(
         radius: radius,
-        backgroundColor: p.acento.withOpacity(0.2),
+        backgroundColor: p.acento.withValues(alpha: 0.2),
         backgroundImage: foto == null ? null : FileImage(foto),
         child: foto != null
             ? null

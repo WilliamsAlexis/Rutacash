@@ -26,10 +26,31 @@ class RutaPalette {
     required this.textoSuave,
   });
 
+  /// Variante clara del mismo color: fondo claro teñido y acentos más oscuros para que se lean.
+  RutaPalette enModo(bool claro) {
+    if (!claro || this.claro) return this;
+    Color oscurecer(Color c) {
+      final h = HSLColor.fromColor(c);
+      return h.withLightness(0.38).withSaturation((h.saturation).clamp(0.0, 0.95)).toColor();
+    }
+
+    return RutaPalette(
+      id: id,
+      nombre: nombre,
+      claro: true,
+      fondoA: Color.lerp(Colors.white, acento, 0.12)!,
+      fondoB: Color.lerp(Colors.white, acento2, 0.16)!,
+      acento: oscurecer(acento),
+      acento2: oscurecer(acento2),
+      texto: const Color(0xFF0E1A2B),
+      textoSuave: const Color(0xFF5B6B80),
+    );
+  }
+
   Color get ingreso => claro ? const Color(0xFF0E9F6E) : const Color(0xFF2DFFA0);
   Color get egreso => claro ? const Color(0xFFE02450) : const Color(0xFFFF4D7A);
-  Color get vidrio => claro ? Colors.white.withOpacity(0.72) : Colors.white.withOpacity(0.07);
-  Color get borde => claro ? acento.withOpacity(0.35) : acento.withOpacity(0.30);
+  Color get vidrio => claro ? Colors.white.withValues(alpha: 0.72) : Colors.white.withValues(alpha: 0.07);
+  Color get borde => claro ? acento.withValues(alpha: 0.35) : acento.withValues(alpha: 0.30);
   LinearGradient get gradienteAcento =>
       LinearGradient(colors: [acento, acento2], begin: Alignment.topLeft, end: Alignment.bottomRight);
   LinearGradient get gradienteFondo =>
@@ -157,19 +178,9 @@ const temas = <RutaPalette>[
     texto: Color(0xFFFFEAFA),
     textoSuave: Color(0xFFC490BD),
   ),
-  RutaPalette(
-    id: 'claro',
-    nombre: 'Modo Claro',
-    claro: true,
-    fondoA: Color(0xFFEAF4FF),
-    fondoB: Color(0xFFF6F0FF),
-    acento: Color(0xFF0091EA),
-    acento2: Color(0xFF7C4DFF),
-    texto: Color(0xFF0E1A2B),
-    textoSuave: Color(0xFF5B6B80),
-  ),
 ];
 
+/// Devuelve el color base (versión oscura) por id. "claro" era un tema antiguo: ahora es el modo.
 RutaPalette paletaPorId(String? id) => temas.firstWhere((t) => t.id == id, orElse: () => temas.first);
 
 /// Tema sugerido según el sexo del usuario.

@@ -3,7 +3,6 @@ import 'package:ota_update/ota_update.dart';
 
 import '../app_state.dart';
 import '../utils/actualizador.dart';
-import 'glass_card.dart';
 
 /// Busca actualizaciones y, si hay, ofrece descargarla e instalarla.
 Future<void> buscarActualizacion(BuildContext context) async {

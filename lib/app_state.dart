@@ -94,8 +94,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s == AppLifecycleState.resumed) _revisarCambioDeDia();
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _revisarCambioDeDia();
   }
 
   Future<void> _revisarCambioDeDia() async {
@@ -155,6 +155,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> cerrarTurno() async {
     if (turnoHoy == null) return;
     await db.cerrarTurno(turnoHoy!.id);
+    await refrescar();
+  }
+
+  Future<void> reabrirTurno() async {
+    if (turnoHoy == null) return;
+    await db.reabrirTurno(turnoHoy!.id);
     await refrescar();
   }
 

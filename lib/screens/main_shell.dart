@@ -46,14 +46,14 @@ class _MainShellState extends State<MainShell> {
       ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
-          color: p.claro ? Colors.white.withOpacity(0.9) : Colors.black.withOpacity(0.45),
+          color: p.claro ? Colors.white.withValues(alpha: 0.9) : Colors.black.withValues(alpha: 0.45),
           border: Border(top: BorderSide(color: p.borde)),
-          boxShadow: [BoxShadow(color: p.acento.withOpacity(0.15), blurRadius: 20)],
+          boxShadow: [BoxShadow(color: p.acento.withValues(alpha: 0.15), blurRadius: 20)],
         ),
         child: NavigationBarTheme(
           data: NavigationBarThemeData(
             backgroundColor: Colors.transparent,
-            indicatorColor: p.acento.withOpacity(0.2),
+            indicatorColor: p.acento.withValues(alpha: 0.2),
             labelTextStyle: WidgetStatePropertyAll(
               TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 14, color: p.texto),
             ),

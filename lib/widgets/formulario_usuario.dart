@@ -66,10 +66,12 @@ class _FormularioUsuarioState extends State<FormularioUsuario> {
       cancelText: 'Cancelar',
       confirmText: 'Aceptar',
     );
-    if (f != null) setState(() {
-      _nacimiento = f;
-      _errorFecha = null;
-    });
+    if (f != null) {
+      setState(() {
+        _nacimiento = f;
+        _errorFecha = null;
+      });
+    }
   }
 
   Future<void> _guardar() async {
@@ -191,7 +193,7 @@ class _OpcionSexo extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         gradient: activo ? p.gradienteAcento : null,
         border: Border.all(color: activo ? Colors.transparent : p.borde),
-        boxShadow: activo ? [BoxShadow(color: p.acento.withOpacity(0.4), blurRadius: 16)] : null,
+        boxShadow: activo ? [BoxShadow(color: p.acento.withValues(alpha: 0.4), blurRadius: 16)] : null,
       ),
       child: Material(
         color: Colors.transparent,

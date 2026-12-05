@@ -144,6 +144,18 @@ class AppDatabase {
         whereArgs: [turnoId],
       );
 
+  /// Reabre el turno de HOY que ya fue cerrado (es el mismo turno: no se crea otro).
+  /// Los turnos de días anteriores no se pueden reabrir.
+  Future<void> reabrirTurno(int turnoId) async {
+    final n = await _db.update(
+      'turnos',
+      {'hora_cierre': null},
+      where: 'id = ? AND fecha = ? AND hora_cierre IS NOT NULL',
+      whereArgs: [turnoId, LimaTime.hoy()],
+    );
+    if (n == 0) throw StateError('Solo se puede reabrir el turno de hoy.');
+  }
+
   /// Verifica que el turno exista, sea de hoy y siga abierto (sin turno abierto no se registra nada).
   Future<void> _exigirTurnoAbierto(DatabaseExecutor ex, int turnoId) async {
     final r = await ex.query('turnos', where: 'id = ?', whereArgs: [turnoId]);
@@ -205,6 +217,7 @@ class AppDatabase {
   }
 
   Future<List<TurnoLite>> historial() async {
+    await cerrarTurnosVencidos(); // un turno que quedó abierto se cierra a las 23:59 de su día
     final r = await _db.rawQuery('''
       SELECT t.*,
         COALESCE((SELECT SUM(monto) FROM carreras WHERE turno_id = t.id), 0) AS ingresos,
