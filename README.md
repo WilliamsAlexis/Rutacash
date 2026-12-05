@@ -1,7 +1,7 @@
 # Rutacash
 
 App Android (Flutter) para que un mototaxista controle sus ingresos y egresos diarios.
-Español · soles (S/) · zona horaria America/Lima · **100 % offline** (sin permiso INTERNET).
+Español · soles (S/) · zona horaria America/Lima · **100 % offline** (internet solo para "Buscar actualizaciones").
 
 ## Estructura
 
@@ -51,7 +51,10 @@ Regenerar el ícono (opcional): `node tool/generate_icons.js` y luego
 
 Pruebas: `flutter test` (necesitan la librería nativa de SQLite en el PC: en Windows copia `sqlite3.dll` junto al ejecutable de Dart/Flutter o ponla en el PATH).
 
-## Instalador
+## Instalador y actualizaciones
 
-El APK listo para instalar está en [`instalador/Rutacash.apk`](instalador/Rutacash.apk).
-Descárgalo en tu celular Android y ábrelo (si te lo pide, permite "instalar apps de orígenes desconocidos").
+El APK se publica en [Releases](https://github.com/WilliamsAlexis/Rutacash/releases) (archivo `Rutacash-X.Y.Z.apk`).
+Dentro de la app: **Perfil > Actualizaciones > Buscar actualizaciones** descarga e instala la última versión.
+
+> Para actualizar sobre una instalación existente, el APK debe estar firmado con la misma clave. Compila siempre desde este equipo.
+> El repositorio debe ser público para que la app pueda consultar las versiones.

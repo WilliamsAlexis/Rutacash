@@ -1,6 +1,10 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+
+import 'package:path_provider/path_provider.dart';
 
 import 'database/app_database.dart';
 import 'models/models.dart';
@@ -25,12 +29,55 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Se vuelve true al abrir la app si hoy es el cumpleaños (se muestra una vez por apertura).
   bool mostrarCumple = false;
 
+  /// Foto de perfil (archivo PNG dentro de la carpeta privada de la app).
+  File? fotoPerfil;
+
+  static const _claveFoto = 'foto_perfil';
+
+  Future<void> _cargarFoto() async {
+    final nombre = await db.ajuste(_claveFoto);
+    File? f;
+    if (nombre != null) {
+      final dir = await getApplicationDocumentsDirectory();
+      final candidato = File('${dir.path}/$nombre');
+      if (await candidato.exists()) f = candidato;
+    }
+    fotoPerfil = f;
+  }
+
+  Future<void> _borrarArchivoFoto() async {
+    final f = fotoPerfil;
+    if (f != null) {
+      imageCache.evict(FileImage(f));
+      if (await f.exists()) await f.delete();
+    }
+    fotoPerfil = null;
+  }
+
+  /// Guarda la foto ya recortada (PNG) en el almacenamiento privado de la app.
+  Future<void> guardarFoto(Uint8List png) async {
+    final dir = await getApplicationDocumentsDirectory();
+    final nombre = 'foto_${DateTime.now().millisecondsSinceEpoch}.png';
+    await File('${dir.path}/$nombre').writeAsBytes(png, flush: true);
+    await _borrarArchivoFoto();
+    await db.guardarAjuste(_claveFoto, nombre);
+    await _cargarFoto();
+    notifyListeners();
+  }
+
+  Future<void> quitarFoto() async {
+    await _borrarArchivoFoto();
+    await db.borrarAjuste(_claveFoto);
+    notifyListeners();
+  }
+
   String _diaCargado = LimaTime.hoy();
   Timer? _timer;
 
   Future<void> iniciar() async {
     usuario = await db.obtenerUsuario();
     if (usuario != null && !theme.tieneTema) await theme.elegir(temaSugerido(usuario!.sexo));
+    await _cargarFoto();
     await refrescar();
     _evaluarCumple();
     // Detecta el cambio de fecha (medianoche) mientras la app está abierta.
@@ -149,6 +196,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     await db.importarJson(json);
     usuario = await db.obtenerUsuario();
     if (usuario != null && !theme.tieneTema) await theme.elegir(temaSugerido(usuario!.sexo));
+    await _cargarFoto();
     await refrescar();
     _evaluarCumple();
     notifyListeners();
@@ -160,6 +208,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> borrarTodo() async {
+    await _borrarArchivoFoto();
     await db.borrarTodo();
     await theme.borrar();
     usuario = null;

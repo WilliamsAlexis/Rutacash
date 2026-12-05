@@ -1,7 +1,10 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -10,9 +13,12 @@ import '../models/models.dart';
 import '../theme/app_themes.dart';
 import '../utils/formatters.dart';
 import '../utils/lima_time.dart';
+import '../widgets/actualizacion.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/formulario_usuario.dart';
+import '../widgets/foto_perfil.dart';
 import '../widgets/glass_card.dart';
+import 'recortar_foto_screen.dart';
 
 /// Perfil: datos del usuario, apariencia (tema), respaldo local y borrado de datos.
 class PerfilScreen extends StatelessWidget {
@@ -37,11 +43,23 @@ class PerfilScreen extends StatelessWidget {
           child: Column(
             children: [
               Row(children: [
-                CircleAvatar(
-                  radius: 30,
-                  backgroundColor: p.acento.withOpacity(0.2),
-                  child: Text(u.nombres[0].toUpperCase(),
-                      style: TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 30, color: p.acento)),
+                GestureDetector(
+                  onTap: () => _opcionesFoto(context, s),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      const FotoPerfil(radius: 34),
+                      Positioned(
+                        right: -2,
+                        bottom: -2,
+                        child: CircleAvatar(
+                          radius: 12,
+                          backgroundColor: p.acento,
+                          child: Icon(Icons.camera_alt, size: 14, color: p.claro ? Colors.white : const Color(0xFF031018)),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -78,6 +96,23 @@ class PerfilScreen extends StatelessWidget {
           crossAxisSpacing: 10,
           childAspectRatio: 2.3,
           children: [for (final t in temas) _TemaTile(t: t, activo: t.id == p.id, onTap: () => s.theme.elegir(t.id))],
+        ),
+        const SizedBox(height: 20),
+
+        // ── Actualizaciones ──
+        Text('Actualizaciones', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 10),
+        GlassCard(
+          padding: EdgeInsets.zero,
+          child: FutureBuilder<PackageInfo>(
+            future: PackageInfo.fromPlatform(),
+            builder: (context, snap) => ListTile(
+              leading: Icon(Icons.system_update, color: p.acento),
+              title: const Text('Buscar actualizaciones'),
+              subtitle: Text('Versión instalada: ${snap.data?.version ?? '…'} · requiere internet'),
+              onTap: () => buscarActualizacion(context),
+            ),
+          ),
         ),
         const SizedBox(height: 20),
 
@@ -132,6 +167,46 @@ class PerfilScreen extends StatelessWidget {
     );
   }
 
+  /// Menú de la foto: elegir de la galería (con recorte circular) o quitarla.
+  Future<void> _opcionesFoto(BuildContext context, AppState s) async {
+    final op = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.photo_library),
+            title: const Text('Elegir de la galería'),
+            onTap: () => Navigator.pop(ctx, 'g'),
+          ),
+          if (s.fotoPerfil != null)
+            ListTile(
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('Quitar foto'),
+              onTap: () => Navigator.pop(ctx, 'q'),
+            ),
+        ]),
+      ),
+    );
+    if (op == null || !context.mounted) return;
+    try {
+      if (op == 'q') {
+        await s.quitarFoto();
+        return;
+      }
+      final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 2048, maxHeight: 2048);
+      if (x == null || !context.mounted) return;
+      final png = await Navigator.of(context).push<Uint8List>(
+        MaterialPageRoute(builder: (_) => RecortarFotoScreen(archivo: File(x.path))),
+      );
+      if (png != null) await s.guardarFoto(png);
+      try {
+        await File(x.path).delete(); // copia temporal del selector
+      } catch (_) {}
+    } catch (e) {
+      if (context.mounted) _msg(context, 'No se pudo cargar la imagen');
+    }
+  }
+
   Future<void> _exportar(BuildContext context, AppState s) async {
     try {
       final json = await s.db.exportarJson();
@@ -141,6 +216,7 @@ class PerfilScreen extends StatelessWidget {
       await f.writeAsString(json);
       // Abre el menú de Android para guardar el archivo (Archivos, Drive, WhatsApp, etc.).
       await Share.shareXFiles([XFile(f.path)], subject: 'Respaldo Rutacash');
+      if (await f.exists()) await f.delete(); // no dejar archivos temporales
     } catch (e) {
       if (context.mounted) _msg(context, 'No se pudo exportar: $e');
     }

@@ -6,6 +6,7 @@ import '../models/models.dart';
 import '../utils/formatters.dart';
 import '../utils/lima_time.dart';
 import '../widgets/dialogs.dart';
+import '../widgets/foto_perfil.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/profit_chart.dart';
 import '../widgets/turno_widgets.dart';
@@ -38,17 +39,32 @@ class HomeScreen extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
       children: [
         // ── Saludo ──
-        Text('Hola, ${u.primerNombre} 👋', style: Theme.of(context).textTheme.headlineMedium),
-        Text(fechaLarga(LimaTime.now()), style: TextStyle(color: p.textoSuave, fontSize: 15)),
+        Row(children: [
+          const FotoPerfil(radius: 24),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Hola, ${u.primerNombre} 👋', style: Theme.of(context).textTheme.headlineMedium),
+              Text(fechaLarga(LimaTime.now()), style: TextStyle(color: p.textoSuave, fontSize: 15)),
+            ]),
+          ),
+        ]),
         const SizedBox(height: 16),
 
         // ── Apertura del turno ──
         _TarjetaTurno(
           turno: turno,
-          onAperturar: () => _seguro(context, () async {
-            HapticFeedback.mediumImpact();
-            await s.aperturar();
-          }),
+          onAperturar: () async {
+            final ok = await confirmar(context,
+                titulo: 'Aperturar turno',
+                mensaje: '¿Aperturar tu turno de hoy? Solo se puede aperturar un turno por día.',
+                aceptar: 'Sí, aperturar');
+            if (!ok || !context.mounted) return;
+            await _seguro(context, () async {
+              HapticFeedback.mediumImpact();
+              await s.aperturar();
+            });
+          },
           onCerrar: () => _cerrar(context, s),
         ),
         const SizedBox(height: 14),

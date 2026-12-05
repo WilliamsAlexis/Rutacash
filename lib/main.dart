@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_state.dart';
 import 'database/app_database.dart';
+import 'utils/actualizador.dart';
 import 'screens/main_shell.dart';
 import 'screens/registro_screen.dart';
 import 'theme/app_themes.dart';
@@ -21,6 +22,7 @@ Future<void> main() async {
   final prefs = await SharedPreferences.getInstance();
   final db = await AppDatabase.abrir();
   final state = AppState(db, ThemeController(prefs));
+  Actualizador.limpiarDescargas(); // borra instaladores viejos, sin esperar
   await state.iniciar();
   runApp(RutacashApp(state: state));
 }

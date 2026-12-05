@@ -47,3 +47,12 @@ Get-ChildItem android\app\src\main\res -Directory -Filter 'mipmap-*' | ForEach-O
 }
 
 Write-Host "`nListo. Ahora: flutter run   |   flutter build apk --release" -ForegroundColor Green
+
+# 6) Necesario para la actualización dentro de la app (ota_update): desugaring en Gradle
+$kts = 'android\app\build.gradle.kts'
+if ((Test-Path $kts) -and -not (Select-String -Path $kts -Pattern 'isCoreLibraryDesugaringEnabled' -Quiet)) {
+  $c = Get-Content $kts -Raw
+  $c = $c -replace '(targetCompatibility = JavaVersion\.VERSION_17)', "`$1`n        isCoreLibraryDesugaringEnabled = true"
+  $c += "`ndependencies {`n    coreLibraryDesugaring(`"com.android.tools:desugar_jdk_libs:2.1.5`")`n}`n"
+  Set-Content $kts $c -NoNewline
+}

@@ -105,6 +105,8 @@ class AppDatabase {
   Future<void> guardarAjuste(String clave, String valor) =>
       _db.insert('ajustes', {'clave': clave, 'valor': valor}, conflictAlgorithm: ConflictAlgorithm.replace);
 
+  Future<void> borrarAjuste(String clave) => _db.delete('ajustes', where: 'clave = ?', whereArgs: [clave]);
+
   // ───────────────────────── Turnos ─────────────────────────
 
   /// Cierra automáticamente (a las 23:59:59 de su día) los turnos de días pasados
