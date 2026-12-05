@@ -1,0 +1,181 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import 'database/app_database.dart';
+import 'models/models.dart';
+import 'theme/app_themes.dart';
+import 'theme/theme_controller.dart';
+import 'utils/lima_time.dart';
+
+/// Estado global de la app: usuario, turno de hoy y tema. Todo viene de SQLite.
+class AppState extends ChangeNotifier with WidgetsBindingObserver {
+  AppState(this.db, this.theme) {
+    // Al cambiar el tema, se redibuja toda la app al instante.
+    theme.addListener(notifyListeners);
+  }
+
+  final AppDatabase db;
+  final ThemeController theme;
+
+  Usuario? usuario;
+  Turno? turnoHoy;
+  ResumenTurno? resumenHoy;
+
+  /// Se vuelve true al abrir la app si hoy es el cumpleaños (se muestra una vez por apertura).
+  bool mostrarCumple = false;
+
+  String _diaCargado = LimaTime.hoy();
+  Timer? _timer;
+
+  Future<void> iniciar() async {
+    usuario = await db.obtenerUsuario();
+    if (usuario != null && !theme.tieneTema) await theme.elegir(temaSugerido(usuario!.sexo));
+    await refrescar();
+    _evaluarCumple();
+    // Detecta el cambio de fecha (medianoche) mientras la app está abierta.
+    WidgetsBinding.instance.addObserver(this);
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) => _revisarCambioDeDia());
+  }
+
+  @override
+  void dispose() {
+    theme.removeListener(notifyListeners);
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) _revisarCambioDeDia();
+  }
+
+  Future<void> _revisarCambioDeDia() async {
+    if (LimaTime.hoy() != _diaCargado) await refrescar();
+  }
+
+  void _evaluarCumple() {
+    final u = usuario;
+    mostrarCumple = u != null && LimaTime.esCumpleanios(u.fechaNacimiento);
+  }
+
+  void cerrarCumple() {
+    mostrarCumple = false;
+    notifyListeners();
+  }
+
+  /// Recarga turno y resumen de hoy desde la base de datos.
+  Future<void> refrescar() async {
+    _diaCargado = LimaTime.hoy();
+    turnoHoy = await db.turnoDeHoy();
+    resumenHoy = turnoHoy == null ? null : await db.resumenTurno(turnoHoy!);
+    notifyListeners();
+  }
+
+  /// ¿Se puede registrar ahora? (hay turno de hoy y sigue abierto)
+  bool get puedeRegistrar => turnoHoy != null && turnoHoy!.abierto;
+
+  // ── Usuario ──
+
+  /// Registro de la primera apertura: guarda el usuario y aplica el tema según el sexo.
+  Future<void> registrar(Usuario u) async {
+    await db.guardarUsuario(u);
+    usuario = u;
+    await theme.elegir(temaSugerido(u.sexo));
+    await refrescar();
+    _evaluarCumple();
+    notifyListeners();
+  }
+
+  /// Guarda cambios del perfil. Devuelve true si cambió el sexo (la UI pregunta por el tema).
+  Future<bool> actualizarUsuario(Usuario u) async {
+    final cambioSexo = usuario?.sexo != u.sexo;
+    await db.guardarUsuario(u);
+    usuario = u;
+    _evaluarCumple(); // el cumpleaños siempre usa la fecha actualizada
+    notifyListeners();
+    return cambioSexo;
+  }
+
+  // ── Turno ──
+
+  Future<void> aperturar() async {
+    await db.aperturarHoy();
+    await refrescar();
+  }
+
+  Future<void> cerrarTurno() async {
+    if (turnoHoy == null) return;
+    await db.cerrarTurno(turnoHoy!.id);
+    await refrescar();
+  }
+
+  // ── Movimientos ──
+
+  Future<void> agregarCarrera(double monto) async {
+    await db.agregarCarrera(turnoHoy!.id, monto);
+    await refrescar();
+  }
+
+  Future<void> corregirCarrera(int id, double monto) async {
+    await db.corregirCarrera(id, monto);
+    await refrescar();
+  }
+
+  Future<void> eliminarCarrera(int id) async {
+    await db.eliminarCarrera(id);
+    await refrescar();
+  }
+
+  Future<void> agregarGasto(double monto, String cat, String? nota) async {
+    await db.agregarGasto(turnoHoy!.id, monto, cat, nota);
+    await refrescar();
+  }
+
+  Future<void> corregirGasto(int id, double monto, String cat, String? nota) async {
+    await db.corregirGasto(id, monto, cat, nota);
+    await refrescar();
+  }
+
+  Future<void> eliminarGasto(int id) async {
+    await db.eliminarGasto(id);
+    await refrescar();
+  }
+
+  // ── Respaldo ──
+
+  Future<void> restaurar(String json) async {
+    await db.importarJson(json);
+    usuario = await db.obtenerUsuario();
+    if (usuario != null && !theme.tieneTema) await theme.elegir(temaSugerido(usuario!.sexo));
+    await refrescar();
+    _evaluarCumple();
+    notifyListeners();
+  }
+
+  Future<void> borrarHistorial() async {
+    await db.borrarHistorial();
+    await refrescar();
+  }
+
+  Future<void> borrarTodo() async {
+    await db.borrarTodo();
+    await theme.borrar();
+    usuario = null;
+    turnoHoy = null;
+    resumenHoy = null;
+    mostrarCumple = false;
+    notifyListeners();
+  }
+}
+
+/// Expone el [AppState] a todo el árbol de widgets.
+class AppScope extends InheritedNotifier<AppState> {
+  const AppScope({super.key, required AppState state, required super.child}) : super(notifier: state);
+
+  static AppState of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
+}
+
+/// Paleta del tema activo (se redibuja al cambiar de tema).
+RutaPalette paletaDe(BuildContext context) => AppScope.of(context).theme.paleta;

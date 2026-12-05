@@ -1,0 +1,280 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../app_state.dart';
+import '../models/models.dart';
+import '../theme/app_themes.dart';
+import '../utils/formatters.dart';
+import '../utils/lima_time.dart';
+import '../widgets/dialogs.dart';
+import '../widgets/formulario_usuario.dart';
+import '../widgets/glass_card.dart';
+
+/// Perfil: datos del usuario, apariencia (tema), respaldo local y borrado de datos.
+class PerfilScreen extends StatelessWidget {
+  const PerfilScreen({super.key});
+
+  void _msg(BuildContext c, String t) => ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(t)));
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final p = paletaDe(context);
+    final u = s.usuario!;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
+      children: [
+        Text('Perfil', style: Theme.of(context).textTheme.headlineMedium),
+        const SizedBox(height: 14),
+
+        // ── Datos ──
+        GlassCard(
+          glow: true,
+          child: Column(
+            children: [
+              Row(children: [
+                CircleAvatar(
+                  radius: 30,
+                  backgroundColor: p.acento.withOpacity(0.2),
+                  child: Text(u.nombres[0].toUpperCase(),
+                      style: TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 30, color: p.acento)),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(u.nombreCompleto, style: Theme.of(context).textTheme.titleLarge),
+                    Text('${u.sexo.etiqueta} · ${LimaTime.edad(u.fechaNacimiento)} años',
+                        style: TextStyle(color: p.textoSuave)),
+                    Text('Nació el ${fechaCorta(u.fechaNacimiento)}', style: TextStyle(color: p.textoSuave)),
+                  ]),
+                ),
+              ]),
+              const SizedBox(height: 14),
+              NeonButton(
+                label: 'Editar mis datos',
+                icon: Icons.edit,
+                height: 52,
+                fontSize: 19,
+                outlined: true,
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _EditarPerfil())),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+
+        // ── Apariencia ──
+        Text('Apariencia', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 10),
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: 2.3,
+          children: [for (final t in temas) _TemaTile(t: t, activo: t.id == p.id, onTap: () => s.theme.elegir(t.id))],
+        ),
+        const SizedBox(height: 20),
+
+        // ── Respaldo ──
+        Text('Respaldo local', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 4),
+        Text('Sin internet: se guarda un archivo en tu celular.', style: TextStyle(color: p.textoSuave, fontSize: 13)),
+        const SizedBox(height: 10),
+        GlassCard(
+          padding: EdgeInsets.zero,
+          child: Column(children: [
+            ListTile(
+              leading: Icon(Icons.upload_file, color: p.acento),
+              title: const Text('Exportar mis datos'),
+              subtitle: const Text('Crea un archivo .json para guardarlo'),
+              onTap: () => _exportar(context, s),
+            ),
+            Divider(height: 1, color: p.borde),
+            ListTile(
+              leading: Icon(Icons.download, color: p.acento),
+              title: const Text('Restaurar desde archivo'),
+              subtitle: const Text('Reemplaza los datos actuales'),
+              onTap: () => _restaurar(context, s),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 20),
+
+        // ── Zona de peligro ──
+        NeonButton(
+          label: 'Borrar historial de carreras',
+          icon: Icons.delete_sweep,
+          outlined: true,
+          color: p.egreso,
+          height: 56,
+          fontSize: 19,
+          onPressed: () => _borrarHistorial(context, s),
+        ),
+        const SizedBox(height: 12),
+        NeonButton(
+          label: 'Borrar todos mis datos',
+          icon: Icons.delete_forever,
+          outlined: true,
+          color: p.egreso,
+          height: 56,
+          fontSize: 19,
+          onPressed: () => _borrar(context, s),
+        ),
+        const SizedBox(height: 18),
+        Center(child: Text('Rutacash 1.0 · todo se guarda solo en tu celular', style: TextStyle(color: p.textoSuave, fontSize: 12))),
+      ],
+    );
+  }
+
+  Future<void> _exportar(BuildContext context, AppState s) async {
+    try {
+      final json = await s.db.exportarJson();
+      final dir = await getTemporaryDirectory();
+      final sello = LimaTime.ahoraTexto().replaceAll(RegExp(r'[: ]'), '-');
+      final f = File('${dir.path}/rutacash-respaldo-$sello.json');
+      await f.writeAsString(json);
+      // Abre el menú de Android para guardar el archivo (Archivos, Drive, WhatsApp, etc.).
+      await Share.shareXFiles([XFile(f.path)], subject: 'Respaldo Rutacash');
+    } catch (e) {
+      if (context.mounted) _msg(context, 'No se pudo exportar: $e');
+    }
+  }
+
+  Future<void> _restaurar(BuildContext context, AppState s) async {
+    try {
+      final r = await FilePicker.pickFile(type: FileType.any);
+      if (r == null || r.path == null) return;
+      final texto = await File(r.path!).readAsString();
+      if (!context.mounted) return;
+      final ok = await confirmar(context,
+          titulo: 'Restaurar respaldo',
+          mensaje: 'Se reemplazarán todos los datos actuales por los del archivo. ¿Continuar?',
+          aceptar: 'Restaurar',
+          peligro: true);
+      if (!ok) return;
+      await s.restaurar(texto);
+      if (context.mounted) _msg(context, 'Datos restaurados correctamente');
+    } on FormatException catch (e) {
+      if (context.mounted) _msg(context, e.message);
+    } catch (e) {
+      if (context.mounted) _msg(context, 'No se pudo restaurar el archivo');
+    }
+  }
+
+  Future<void> _borrarHistorial(BuildContext context, AppState s) async {
+    final ok = await confirmar(context,
+        titulo: 'Borrar historial',
+        mensaje: 'Se eliminarán todos tus turnos, carreras y gastos para empezar de nuevo. '
+            'Tu perfil y tu tema se conservan. Esta acción no se puede deshacer.',
+        aceptar: 'Sí, borrar historial',
+        peligro: true);
+    if (!ok) return;
+    await s.borrarHistorial();
+    if (context.mounted) _msg(context, 'Historial borrado. Puedes empezar de nuevo.');
+  }
+
+  Future<void> _borrar(BuildContext context, AppState s) async {
+    final a = await confirmar(context,
+        titulo: 'Borrar todos mis datos',
+        mensaje: 'Se eliminarán tu perfil, turnos, carreras y gastos de este celular.',
+        aceptar: 'Continuar',
+        peligro: true);
+    if (!a || !context.mounted) return;
+    final b = await confirmar(context,
+        titulo: '¿Estás completamente seguro?',
+        mensaje: 'Esta acción no se puede deshacer. Si quieres conservar algo, exporta un respaldo antes.',
+        aceptar: 'Sí, borrar todo',
+        peligro: true);
+    if (!b) return;
+    await s.borrarTodo(); // la app vuelve a la pantalla de bienvenida
+  }
+}
+
+class _TemaTile extends StatelessWidget {
+  const _TemaTile({required this.t, required this.activo, required this.onTap});
+  final RutaPalette t;
+  final bool activo;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 250),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: LinearGradient(colors: [t.fondoA, t.fondoB]),
+        border: Border.all(color: activo ? t.acento : t.acento.withOpacity(0.25), width: activo ? 2.4 : 1),
+        boxShadow: activo ? [BoxShadow(color: t.acento.withOpacity(0.45), blurRadius: 16)] : null,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(children: [
+              Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(shape: BoxShape.circle, gradient: t.gradienteAcento),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(t.nombre,
+                    style: TextStyle(color: t.texto, fontWeight: FontWeight.w700, fontSize: 13.5)),
+              ),
+              if (activo) Icon(Icons.check_circle, color: t.acento, size: 20),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Edición de datos del usuario (con validación). Si cambia el sexo, ofrece el tema sugerido.
+class _EditarPerfil extends StatelessWidget {
+  const _EditarPerfil();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Editar mis datos')),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: FormularioUsuario(
+          inicial: s.usuario,
+          textoBoton: 'Guardar cambios',
+          onGuardar: (u) async {
+            final cambioSexo = await s.actualizarUsuario(u);
+            if (!context.mounted) return;
+            if (cambioSexo) {
+              final sugerido = temaSugerido(u.sexo);
+              if (s.theme.paleta.id != sugerido) {
+                final nombreTema = paletaPorId(sugerido).nombre;
+                // Pregunta; nunca cambia el tema automáticamente.
+                final cambiar = await confirmar(context,
+                    titulo: 'Cambiar de tema',
+                    mensaje: '¿Quieres cambiar también al tema sugerido "$nombreTema"?',
+                    aceptar: 'Sí, cambiar');
+                if (cambiar) await s.theme.elegir(sugerido);
+              }
+            }
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Datos actualizados')));
+              Navigator.of(context).pop();
+            }
+          },
+        ),
+      ),
+    );
+  }
+}

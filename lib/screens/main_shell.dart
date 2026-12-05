@@ -1,0 +1,79 @@
+import 'package:flutter/material.dart';
+
+import '../app_state.dart';
+import '../widgets/birthday_dialog.dart';
+import 'historial_screen.dart';
+import 'home_screen.dart';
+import 'perfil_screen.dart';
+
+/// Contenedor con la barra de navegación inferior: Inicio, Historial y Perfil.
+class MainShell extends StatefulWidget {
+  const MainShell({super.key});
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> {
+  int _indice = 0;
+  bool _cumpleEnCurso = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Revisa el cumpleaños después del primer cuadro (al abrir la app).
+    WidgetsBinding.instance.addPostFrameCallback((_) => _revisarCumple());
+  }
+
+  Future<void> _revisarCumple() async {
+    final s = AppScope.of(context);
+    if (!s.mostrarCumple || _cumpleEnCurso || !mounted) return;
+    _cumpleEnCurso = true;
+    final nombre = s.usuario!.primerNombre;
+    s.mostrarCumple = false; // solo una vez por apertura de la app
+    await mostrarCumpleanios(context, nombre);
+    _cumpleEnCurso = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = paletaDe(context);
+    const paginas = [HomeScreen(), HistorialScreen(), PerfilScreen()];
+    return Scaffold(
+      extendBody: true,
+      body: SafeArea(
+        bottom: false,
+        child: IndexedStack(index: _indice, children: paginas),
+      ),
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: p.claro ? Colors.white.withOpacity(0.9) : Colors.black.withOpacity(0.45),
+          border: Border(top: BorderSide(color: p.borde)),
+          boxShadow: [BoxShadow(color: p.acento.withOpacity(0.15), blurRadius: 20)],
+        ),
+        child: NavigationBarTheme(
+          data: NavigationBarThemeData(
+            backgroundColor: Colors.transparent,
+            indicatorColor: p.acento.withOpacity(0.2),
+            labelTextStyle: WidgetStatePropertyAll(
+              TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 14, color: p.texto),
+            ),
+            iconTheme: WidgetStateProperty.resolveWith(
+              (st) => IconThemeData(color: st.contains(WidgetState.selected) ? p.acento : p.textoSuave, size: 26),
+            ),
+          ),
+          child: NavigationBar(
+            selectedIndex: _indice,
+            elevation: 0,
+            height: 68,
+            onDestinationSelected: (i) => setState(() => _indice = i),
+            destinations: const [
+              NavigationDestination(icon: Icon(Icons.speed_outlined), selectedIcon: Icon(Icons.speed), label: 'Inicio'),
+              NavigationDestination(icon: Icon(Icons.history), selectedIcon: Icon(Icons.history_toggle_off), label: 'Historial'),
+              NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Perfil'),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
