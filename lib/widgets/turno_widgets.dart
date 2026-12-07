@@ -5,6 +5,7 @@ import '../models/models.dart';
 import '../utils/formatters.dart';
 import '../utils/lima_time.dart';
 import 'dialogs.dart';
+import 'compartible.dart';
 import 'glass_card.dart';
 
 /// "S/3 → 8 carreras = S/24" por cada monto, y debajo el total de carreras e ingresos.
@@ -23,7 +24,10 @@ class _ResumenPorMontoState extends State<ResumenPorMonto> {
   late bool _abierto = !widget.plegable;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Compartible(nombre: 'carreras_por_monto', builder: _contenido);
+
+  Widget _contenido(BuildContext context, bool cap, Widget boton) {
+    final abierto = _abierto || cap;
     final p = paletaDe(context);
     final resumen = widget.resumen;
     final grupos = resumen.porMonto;
@@ -35,7 +39,8 @@ class _ResumenPorMontoState extends State<ResumenPorMonto> {
             Expanded(
               child: Text('Carreras por monto (${resumen.numCarreras})', style: Theme.of(context).textTheme.titleMedium),
             ),
-            if (widget.plegable)
+            boton,
+            if (widget.plegable && !cap)
               TextButton.icon(
                 onPressed: () => setState(() => _abierto = !_abierto),
                 icon: AnimatedRotation(
@@ -46,7 +51,7 @@ class _ResumenPorMontoState extends State<ResumenPorMonto> {
                 label: Text(_abierto ? 'Ocultar' : 'Mostrar'),
               ),
           ]),
-          if (_abierto) ...[
+          if (abierto) ...[
           const SizedBox(height: 10),
           if (grupos.isEmpty)
             Text('Todavía no hay carreras.', style: TextStyle(color: p.textoSuave))
@@ -116,7 +121,10 @@ class _ListaMovimientosState extends State<ListaMovimientos> {
   late bool _abierto = !widget.plegable;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Compartible(nombre: 'movimientos', builder: _contenido);
+
+  Widget _contenido(BuildContext context, bool cap, Widget boton) {
+    final abierto = _abierto || cap;
     final p = paletaDe(context);
     final resumen = widget.resumen;
     final onEditar = widget.onEditar, onEliminar = widget.onEliminar;
@@ -132,7 +140,8 @@ class _ListaMovimientosState extends State<ListaMovimientos> {
               Expanded(
                 child: Text('Movimientos (${movs.length})', style: Theme.of(context).textTheme.titleMedium),
               ),
-              if (widget.plegable)
+              boton,
+            if (widget.plegable && !cap)
                 TextButton.icon(
                   onPressed: () => setState(() => _abierto = !_abierto),
                   icon: AnimatedRotation(
@@ -144,7 +153,7 @@ class _ListaMovimientosState extends State<ListaMovimientos> {
                 ),
             ]),
           ),
-          if (_abierto) ...[
+          if (abierto) ...[
           if (movs.isEmpty)
             Padding(
               padding: const EdgeInsets.all(10),

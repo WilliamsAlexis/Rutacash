@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'database/app_database.dart';
+import 'seguridad/seguridad.dart';
 import 'models/models.dart';
 import 'theme/app_themes.dart';
 import 'theme/theme_controller.dart';
@@ -14,13 +15,14 @@ import 'utils/lima_time.dart';
 
 /// Estado global de la app: usuario, turno de hoy y tema. Todo viene de SQLite.
 class AppState extends ChangeNotifier with WidgetsBindingObserver {
-  AppState(this.db, this.theme) {
+  AppState(this.db, this.theme, this.seguridad) {
     // Al cambiar el tema, se redibuja toda la app al instante.
     theme.addListener(notifyListeners);
   }
 
   final AppDatabase db;
   final ThemeController theme;
+  final Seguridad seguridad;
 
   Usuario? usuario;
   Turno? turnoHoy;
@@ -233,6 +235,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     await _borrarArchivoFoto();
     await db.borrarTodo();
     await theme.borrar();
+    await seguridad.borrarTodo();
     usuario = null;
     turnoHoy = null;
     resumenHoy = null;

@@ -5,6 +5,7 @@ import '../app_state.dart';
 import '../models/models.dart';
 import '../utils/formatters.dart';
 import 'dialogs.dart' show colorMedio, iconoMedio;
+import 'compartible.dart';
 import 'glass_card.dart';
 
 typedef DatosMedios = Map<String, ({int carreras, double total})>;
@@ -25,12 +26,15 @@ class _MediosPagoCardState extends State<MediosPagoCard> {
   late bool _abierto = !widget.plegable;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Compartible(nombre: 'medios_de_pago', builder: _contenido);
+
+  Widget _contenido(BuildContext context, bool cap, Widget boton) {
+    final abierto = _abierto || cap;
     final p = paletaDe(context);
     final datos = widget.datos;
     final totalCarreras = datos.values.fold<int>(0, (s, e) => s + e.carreras);
     // Ordenados de mayor a menor número de carreras.
-    final orden = [for (final m in mediosPago) if (datos.containsKey(m)) m]
+    final orden = [for (final m in todosLosMedios) if (datos.containsKey(m)) m]
       ..sort((a, b) => datos[b]!.carreras.compareTo(datos[a]!.carreras));
 
     return GlassCard(
@@ -39,7 +43,8 @@ class _MediosPagoCardState extends State<MediosPagoCard> {
         children: [
           Row(children: [
             Expanded(child: Text(widget.titulo, style: Theme.of(context).textTheme.titleMedium)),
-            if (widget.plegable)
+            boton,
+            if (widget.plegable && !cap)
               TextButton.icon(
                 onPressed: () => setState(() => _abierto = !_abierto),
                 icon: AnimatedRotation(
@@ -50,7 +55,7 @@ class _MediosPagoCardState extends State<MediosPagoCard> {
                 label: Text(_abierto ? 'Ocultar' : 'Mostrar'),
               ),
           ]),
-          if (_abierto) ...[
+          if (abierto) ...[
             if (totalCarreras == 0)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),

@@ -23,13 +23,8 @@ foreach ($g in 'android\app\build.gradle.kts', 'android\app\build.gradle') {
 Remove-Item android\app\src\main\kotlin -Recurse -Force
 $dir = 'android\app\src\main\kotlin\com\rutacash\app'
 New-Item -ItemType Directory -Force $dir | Out-Null
-@'
-package com.rutacash.app
-
-import io.flutter.embedding.android.FlutterActivity
-
-class MainActivity : FlutterActivity()
-'@ | Set-Content "$dir\MainActivity.kt"
+# MainActivity con el canal de SMS y soporte de huella (vive en android_overrides)
+Copy-Item android_overrides\MainActivity.kt "$dir\MainActivity.kt" -Force
 
 # 4) Dependencias, ícono y splash
 flutter pub get

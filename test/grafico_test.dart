@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rutacash/app_state.dart';
+import 'package:rutacash/seguridad/seguridad.dart';
 import 'package:rutacash/database/app_database.dart';
 import 'package:rutacash/theme/theme_controller.dart';
 import 'package:rutacash/widgets/profit_chart.dart';
@@ -21,7 +22,7 @@ void main() {
       for (final m in [3.0, 4.0, 5.0]) {
         await db.agregarCarrera(t.id, m, 'Yape');
       }
-      estado = AppState(db, ThemeController(prefs));
+      estado = AppState(db, ThemeController(prefs), Seguridad(prefs));
       await estado.refrescar();
     });
     await tester.pumpWidget(AppScope(

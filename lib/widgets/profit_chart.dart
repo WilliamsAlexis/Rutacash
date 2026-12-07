@@ -6,6 +6,7 @@ import '../models/models.dart';
 import '../theme/app_themes.dart';
 import '../utils/formatters.dart';
 import '../utils/lima_time.dart';
+import 'compartible.dart';
 import 'glass_card.dart';
 
 enum Periodo { hoy, semana, mes }
@@ -33,7 +34,10 @@ class _GananciaChartState extends State<GananciaChart> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Compartible(nombre: 'ganancia_${_periodo.name}', builder: _contenido);
+
+  Widget _contenido(BuildContext context, bool cap, Widget boton) {
+    final abierto = _abierto || cap;
     final s = AppScope.of(context);
     final p = paletaDe(context);
     // Recarga semana/mes cuando cambian los movimientos de hoy.
@@ -50,10 +54,12 @@ class _GananciaChartState extends State<GananciaChart> {
         children: [
           Row(
             children: [
-              Text('Ganancia', style: Theme.of(context).textTheme.titleMedium),
+              Text(cap ? 'Ganancia · ${const {Periodo.hoy: 'Hoy', Periodo.semana: 'Semana', Periodo.mes: 'Mes'}[_periodo]}' : 'Ganancia',
+                  style: Theme.of(context).textTheme.titleMedium),
               const Spacer(),
-              if (_abierto) _Selector(periodo: _periodo, onChanged: (v) => setState(() => _periodo = v)),
-              if (widget.plegable)
+              if (abierto && !cap) _Selector(periodo: _periodo, onChanged: (v) => setState(() => _periodo = v)),
+              boton,
+              if (widget.plegable && !cap)
                 TextButton.icon(
                   onPressed: () => setState(() => _abierto = !_abierto),
                   icon: AnimatedRotation(
@@ -65,7 +71,7 @@ class _GananciaChartState extends State<GananciaChart> {
                 ),
             ],
           ),
-          if (_abierto) ...[
+          if (abierto) ...[
           const SizedBox(height: 4),
           Text(
             _periodo == Periodo.hoy ? 'Ingresos acumulados por hora' : 'Ganancia neta por día',

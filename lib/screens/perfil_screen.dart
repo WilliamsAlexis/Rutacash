@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../app_state.dart';
 import '../models/models.dart';
+import '../seguridad/seguridad_card.dart';
 import '../theme/app_themes.dart';
 import '../utils/formatters.dart';
 import '../utils/lima_time.dart';
@@ -123,6 +124,14 @@ class PerfilScreen extends StatelessWidget {
             );
           },
         ),
+        const SizedBox(height: 20),
+
+        // ── Seguridad ──
+        Text('Seguridad', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 4),
+        Text('Tu número, patrón, contraseña y huella.', style: TextStyle(color: p.textoSuave, fontSize: 13)),
+        const SizedBox(height: 10),
+        const SeguridadCard(),
         const SizedBox(height: 20),
 
         // ── Actualizaciones ──

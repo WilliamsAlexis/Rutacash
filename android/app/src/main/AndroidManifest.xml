@@ -2,6 +2,10 @@
     <!-- Internet solo para "Buscar actualizaciones" (GitHub). El resto de la app funciona sin conexión. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- SMS: solo para ENVIAR el código de verificación a tu propio número. No lee tus mensajes. -->
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <application
         android:label="Rutacash"
         android:name="${applicationName}"
@@ -41,6 +45,8 @@
             android:value="2" />
     </application>
     <queries>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT" />
             <data android:mimeType="text/plain" />

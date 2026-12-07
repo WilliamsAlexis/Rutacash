@@ -6,6 +6,7 @@ import '../models/models.dart';
 import '../theme/app_themes.dart';
 import '../utils/formatters.dart';
 import '../utils/lima_time.dart';
+import '../utils/reporte_imagen.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/medios_pago_chart.dart';
 import '../widgets/turno_widgets.dart';
@@ -144,6 +145,25 @@ class _HistorialScreenState extends State<HistorialScreen> {
                   _Dato('Ingresos', soles(ingresosMes)),
                   _Dato('Neto', soles(netoMes), color: netoMes >= 0 ? p.acento : p.egreso),
                 ]),
+                if (delMes.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  NeonButton(
+                    label: 'Compartir reporte del mes',
+                    icon: Icons.share,
+                    outlined: true,
+                    height: 50,
+                    fontSize: 18,
+                    onPressed: () async {
+                      try {
+                        final medios = await (_medios ?? Future.value(<String, ({int carreras, double total})>{}));
+                        final png = await reporteMesPng(nombreMes: '${_nombreMes(_mes)} ${_mes.year}', dias: delMes, medios: medios, p: p);
+                        await compartirPng(png, 'reporte_${_mes.year}_${_mes.month}', texto: 'Reporte de ${_nombreMes(_mes)}');
+                      } catch (e) {
+                        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo compartir: $e')));
+                      }
+                    },
+                  ),
+                ],
               ]),
             ),
             const SizedBox(height: 14),
@@ -310,7 +330,24 @@ class DetalleTurnoScreen extends StatelessWidget {
     final s = AppScope.of(context);
     final p = paletaDe(context);
     return Scaffold(
-      appBar: AppBar(title: Text(fechaLarga(LimaTime.parseDia(item.turno.fecha)))),
+      appBar: AppBar(
+        title: Text(fechaLarga(LimaTime.parseDia(item.turno.fecha))),
+        actions: [
+          IconButton(
+            tooltip: 'Compartir reporte',
+            icon: const Icon(Icons.share),
+            onPressed: () async {
+              try {
+                final r = await s.db.resumenTurno(item.turno);
+                final png = await reporteDiaPng(r, p);
+                await compartirPng(png, 'reporte_${item.turno.fecha}', texto: 'Reporte del ${item.turno.fecha}');
+              } catch (e) {
+                if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo compartir: $e')));
+              }
+            },
+          ),
+        ],
+      ),
       body: FutureBuilder<ResumenTurno>(
         future: s.db.resumenTurno(item.turno),
         builder: (context, snap) {
