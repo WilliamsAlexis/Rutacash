@@ -1,0 +1,12 @@
+neon|Neón clásico
+fuego|Fuego
+esmeralda|Esmeralda
+oro|Oro
+moto_cian|Moto neón
+moto_fucsia|Moto fucsia
+ubicacion_lima|Ubicación lima
+ubicacion_roja|Ubicación roja
+velocimetro_azul|Velocímetro azul
+velocimetro_dorado|Velocímetro dorado
+moneda_clara|Moneda clara
+moto_clara|Moto clara

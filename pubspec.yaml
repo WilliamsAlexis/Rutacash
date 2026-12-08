@@ -1,7 +1,7 @@
 name: rutacash
 description: Rutacash - control de ingresos y egresos diarios para mototaxistas. 100% offline.
 publish_to: "none"
-version: 1.10.1+24
+version: 1.11.0+25
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -39,6 +39,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/icon/icon.png
+    - assets/icons/
   fonts:
     # Fuentes incluidas como assets: la app funciona sin internet.
     - family: Rajdhani

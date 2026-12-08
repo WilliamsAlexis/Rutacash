@@ -23,6 +23,37 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Cambio del ícono de la app: habilita el alias elegido y deshabilita los demás.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rutacash/icono").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "actual" -> {
+                    val activo = ICONOS.firstOrNull { id ->
+                        val e = packageManager.getComponentEnabledSetting(componente(id))
+                        e == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+                            (e == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && id == ICONOS[0])
+                    }
+                    result.success(activo ?: ICONOS[0])
+                }
+                "cambiar" -> {
+                    val id = call.argument<String>("id")
+                    if (id == null || !ICONOS.contains(id)) {
+                        result.error("icono", "Ícono desconocido", null)
+                    } else {
+                        try {
+                            // Primero se habilita el nuevo y luego se apagan los demás: nunca se queda sin ícono.
+                            packageManager.setComponentEnabledSetting(componente(id), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+                            for (otro in ICONOS) if (otro != id) {
+                                packageManager.setComponentEnabledSetting(componente(otro), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+                            }
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("icono", e.message, null)
+                        }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rutacash/sms").setMethodCallHandler { call, result ->
             if (call.method == "enviar") {
                 val numero = call.argument<String>("numero")
@@ -125,7 +156,10 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    private fun componente(id: String) = android.content.ComponentName(packageName, "com.rutacash.app.Icono_$id")
+
     companion object {
         private const val CODIGO_PERMISO = 7421
+        private val ICONOS = listOf("neon", "fuego", "esmeralda", "oro", "moto_cian", "moto_fucsia", "ubicacion_lima", "ubicacion_roja", "velocimetro_azul", "velocimetro_dorado", "moneda_clara", "moto_clara")
     }
 }

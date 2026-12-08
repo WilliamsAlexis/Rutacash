@@ -19,6 +19,7 @@ import '../widgets/dialogs.dart';
 import '../widgets/formulario_usuario.dart';
 import '../widgets/foto_perfil.dart';
 import '../widgets/glass_card.dart';
+import '../widgets/selector_icono.dart';
 import 'recortar_foto_screen.dart';
 
 /// Perfil: datos del usuario, apariencia (tema), respaldo local y borrado de datos.
@@ -124,6 +125,14 @@ class PerfilScreen extends StatelessWidget {
             );
           },
         ),
+        const SizedBox(height: 20),
+
+        // ── Ícono de la app ──
+        Text('Ícono de la app', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 4),
+        Text('Elige el color y el diseño que más te guste.', style: TextStyle(color: p.textoSuave, fontSize: 13)),
+        const SizedBox(height: 10),
+        const SelectorIcono(),
         const SizedBox(height: 20),
 
         // ── Seguridad ──
