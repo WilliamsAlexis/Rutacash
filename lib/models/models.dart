@@ -66,11 +66,38 @@ const mediosPago = ['Efectivo', 'Yape', 'Plin', 'Otro'];
 /// Carrera de un cliente que aún no pagó (pendiente de cobro: no suma a los ingresos).
 const medioCuenta = 'A cuenta';
 
-/// Carrera de un cliente cubierta con su adelanto.
-const medioAdelanto = 'Adelanto';
-
 /// Medios que se pueden graficar (las carreras pendientes no cuentan).
-const todosLosMedios = [...mediosPago, medioAdelanto];
+/// Una carrera cubierta con el adelanto de un cliente toma el medio con que ese cliente adelantó (Efectivo, Yape...).
+const todosLosMedios = mediosPago;
+
+/// Detalles adicionales de una carrera: para quién es (si no es el cliente), lugar de partida y destino.
+class DetallesCarrera {
+  final String? pasajero;
+  final String? origen;
+  final String? destino;
+  const DetallesCarrera({String? pasajero, String? origen, String? destino})
+      : pasajero = pasajero == null || pasajero == '' ? null : pasajero,
+        origen = origen == null || origen == '' ? null : origen,
+        destino = destino == null || destino == '' ? null : destino;
+
+  static const vacio = DetallesCarrera();
+
+  /// Limpia espacios; los campos vacíos quedan en null.
+  factory DetallesCarrera.de({String? pasajero, String? origen, String? destino}) =>
+      DetallesCarrera(pasajero: pasajero?.trim(), origen: origen?.trim(), destino: destino?.trim());
+
+  bool get esVacio => pasajero == null && origen == null && destino == null;
+
+  /// "Para: Luis · Plaza → Mercado" o null si no hay detalles.
+  String? get resumen {
+    if (esVacio) return null;
+    final partes = <String>[
+      if (pasajero != null) 'Para: $pasajero',
+      if (origen != null || destino != null) '${origen ?? '?'} → ${destino ?? '?'}',
+    ];
+    return partes.join(' · ');
+  }
+}
 
 class Carrera {
   final int id;
@@ -81,6 +108,8 @@ class Carrera {
   final int? clienteId;
   final String? clienteNombre;
   final bool pagada; // false: carrera de cliente pendiente de cobro (no suma a ingresos)
+  final DetallesCarrera detalles;
+  final bool deAdelanto; // se descontó del adelanto del cliente
 
   const Carrera({
     required this.id,
@@ -91,6 +120,8 @@ class Carrera {
     this.clienteId,
     this.clienteNombre,
     this.pagada = true,
+    this.detalles = DetallesCarrera.vacio,
+    this.deAdelanto = false,
   });
 
   factory Carrera.fromMap(Map<String, Object?> m) => Carrera(
@@ -102,6 +133,9 @@ class Carrera {
         clienteId: m['cliente_id'] as int?,
         clienteNombre: m['cliente_nombre'] as String?,
         pagada: ((m['pagada'] as int?) ?? 1) == 1,
+        deAdelanto: ((m['de_adelanto'] as int?) ?? 0) == 1,
+        detalles: DetallesCarrera(
+            pasajero: m['pasajero'] as String?, origen: m['origen'] as String?, destino: m['destino'] as String?),
       );
 }
 
@@ -153,6 +187,8 @@ class Movimiento {
   final String? medio; // solo ingresos
   final String? cliente; // nombre del cliente (si la carrera es a su cuenta)
   final bool pendiente; // carrera de cliente sin cobrar
+  final String? detalle; // "Para: Luis · Plaza → Mercado"
+  final bool deAdelanto;
   const Movimiento({
     required this.esIngreso,
     required this.id,
@@ -163,6 +199,8 @@ class Movimiento {
     this.medio,
     this.cliente,
     this.pendiente = false,
+    this.detalle,
+    this.deAdelanto = false,
   });
 }
 
@@ -210,7 +248,7 @@ class ResumenTurno {
     final l = <Movimiento>[
       for (final c in carreras)
         Movimiento(
-            esIngreso: true, id: c.id, monto: c.monto, fechaHora: c.fechaHora, titulo: 'Carrera', medio: c.medioPago, cliente: c.clienteNombre, pendiente: !c.pagada),
+            esIngreso: true, id: c.id, monto: c.monto, fechaHora: c.fechaHora, titulo: 'Carrera', medio: c.medioPago, cliente: c.clienteNombre, pendiente: !c.pagada, detalle: c.detalles.resumen, deAdelanto: c.deAdelanto),
       for (final g in gastos)
         Movimiento(esIngreso: false, id: g.id, monto: g.monto, fechaHora: g.fechaHora, titulo: g.categoria, nota: g.nota),
     ];
@@ -275,6 +313,8 @@ class MovimientoCuenta {
   final String? medio;
   final String? nota;
   final bool pagada; // carreras: ¿la pagó en el momento?
+  final DetallesCarrera detalles;
+  final bool deAdelanto; // carreras: se descontó de su adelanto
   const MovimientoCuenta({
     required this.esPago,
     required this.id,
@@ -283,5 +323,7 @@ class MovimientoCuenta {
     this.medio,
     this.nota,
     this.pagada = false,
+    this.detalles = DetallesCarrera.vacio,
+    this.deAdelanto = false,
   });
 }

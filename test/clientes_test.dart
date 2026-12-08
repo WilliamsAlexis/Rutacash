@@ -37,7 +37,7 @@ void main() {
     expect(c.saldo, 37);
     expect(c.carreras, 3);
     final r = await db.resumenTurno(t);
-    expect(r.carreras.every((x) => x.medioPago == medioAdelanto && x.pagada && x.clienteNombre == 'Juan Pérez'), true);
+    expect(r.carreras.every((x) => x.deAdelanto && x.medioPago == 'Yape' && x.pagada && x.clienteNombre == 'Juan Pérez'), true);
     expect(r.ingresos, 13);
   });
 
@@ -180,6 +180,67 @@ void main() {
     expect(r.carreras.map((c) => c.clienteNombre).toSet(), {'Ana', 'Beto'});
   });
 
+  test('adelanto en efectivo: las carreras que se descuentan quedan como Efectivo', () async {
+    final id = await db.crearCliente('Efe');
+    await db.agregarPagoCliente(id, 20, 'Efectivo', null);
+    final t = await db.aperturarHoy();
+    await db.agregarCarrera(t.id, 5, 'Yape', id, false); // el medio elegido no importa: sale del adelanto
+    await db.agregarCarrera(t.id, 5, 'Yape', id, false);
+    final r = await db.resumenTurno(t);
+    expect(r.carreras.every((c) => c.medioPago == 'Efectivo' && c.deAdelanto), true);
+    expect(r.porMedio['Efectivo']!.total, 10);
+    expect(r.porMedio.containsKey('Yape'), false);
+  });
+
+  test('adelanto por Yape: las carreras que se van añadiendo quedan como Yape', () async {
+    final id = await db.crearCliente('Yapi');
+    await db.agregarPagoCliente(id, 30, 'Yape', null);
+    final t = await db.aperturarHoy();
+    for (final m in [4.0, 6.0]) {
+      await db.agregarCarrera(t.id, m, 'Efectivo', id, false);
+    }
+    final r = await db.resumenTurno(t);
+    expect(r.porMedio['Yape']!.total, 10);
+    expect(r.porMedio.containsKey('Efectivo'), false);
+    expect((await db.clientePorId(id))!.saldo, 20);
+  });
+
+  test('dos adelantos (efectivo y Yape): se gastan del más antiguo al más nuevo', () async {
+    final id = await db.crearCliente('Mixto');
+    await db.agregarPagoCliente(id, 10, 'Efectivo', null);
+    ahoraUtc = ahoraUtc.add(const Duration(minutes: 1));
+    await db.agregarPagoCliente(id, 20, 'Yape', null);
+    final t = await db.aperturarHoy();
+    for (final m in [5.0, 5.0, 5.0]) {
+      await db.agregarCarrera(t.id, m, 'Efectivo', id, false);
+    }
+    final medios = (await db.resumenTurno(t)).carreras.map((c) => c.medioPago).toList();
+    expect(medios, ['Efectivo', 'Efectivo', 'Yape']);
+  });
+
+  test('carrera pendiente que se cubre con un adelanto nuevo toma el medio de ese adelanto', () async {
+    final id = await db.crearCliente('Luego');
+    final t = await db.aperturarHoy();
+    await db.agregarCarrera(t.id, 5, 'Efectivo', id, false); // sin adelanto: pendiente
+    await db.agregarPagoCliente(id, 10, 'Yape', null);
+    final c = (await db.resumenTurno(t)).carreras.single;
+    expect(c.pagada, true);
+    expect(c.medioPago, 'Yape');
+    expect(c.deAdelanto, true);
+  });
+
+  test('corregir una carrera de adelanto sin cambiar el medio conserva que salió del adelanto', () async {
+    final id = await db.crearCliente('Corr');
+    await db.agregarPagoCliente(id, 20, 'Yape', null);
+    final t = await db.aperturarHoy();
+    await db.agregarCarrera(t.id, 5, 'Efectivo', id, false);
+    final m = (await db.movimientosCliente(id)).firstWhere((x) => !x.esPago);
+    await db.corregirCarreraCuenta(m.id, 6, pagada: true, medio: m.medio);
+    expect((await db.clientePorId(id))!.usado, 6);
+    await db.corregirCarreraCuenta(m.id, 6, pagada: true, medio: 'Efectivo'); // cambió el medio: ya no es del adelanto
+    expect((await db.clientePorId(id))!.usado, 0);
+  });
+
   test('respaldo incluye clientes y pagos', () async {
     final id = await db.crearCliente('Rosa');
     await db.agregarPagoCliente(id, 30, 'Yape', null);
@@ -216,6 +277,37 @@ void main() {
     final id = await nueva.crearCliente('Nuevo');
     await nueva.agregarCarrera(t.id, 3, 'Efectivo', id, false);
     expect((await nueva.clientePorId(id))!.saldo, -3);
+    await nueva.cerrar();
+    await dir.delete(recursive: true);
+  });
+
+  test('migración desde la versión 6: las carreras "Adelanto" toman el medio del adelanto', () async {
+    final dir = await Directory.systemTemp.createTemp('rutacash_mig6');
+    final ruta = '${dir.path}/v6.db';
+    final viejo = await databaseFactoryFfi.openDatabase(ruta,
+        options: OpenDatabaseOptions(version: 6, onCreate: (d, v) async {
+          await d.execute('CREATE TABLE usuario(id INTEGER PRIMARY KEY, nombres TEXT, apellidos TEXT, sexo TEXT, fecha_nacimiento TEXT)');
+          await d.execute('CREATE TABLE turnos(id INTEGER PRIMARY KEY AUTOINCREMENT, fecha TEXT NOT NULL UNIQUE, hora_apertura TEXT NOT NULL, hora_cierre TEXT)');
+          await d.execute('CREATE TABLE clientes(id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, telefono TEXT, nota TEXT, creado TEXT NOT NULL)');
+          await d.execute("CREATE TABLE pagos_cliente(id INTEGER PRIMARY KEY AUTOINCREMENT, cliente_id INTEGER NOT NULL, monto REAL NOT NULL, medio TEXT NOT NULL DEFAULT 'Efectivo', nota TEXT, fecha_hora TEXT NOT NULL)");
+          await d.execute("CREATE TABLE carreras(id INTEGER PRIMARY KEY AUTOINCREMENT, turno_id INTEGER NOT NULL, monto REAL NOT NULL, fecha_hora TEXT NOT NULL, medio_pago TEXT NOT NULL DEFAULT 'Efectivo', cliente_id INTEGER, pagada INTEGER NOT NULL DEFAULT 1, en_cuenta INTEGER NOT NULL DEFAULT 1, cliente_txt TEXT, pasajero TEXT, origen TEXT, destino TEXT)");
+          await d.execute('CREATE TABLE gastos(id INTEGER PRIMARY KEY AUTOINCREMENT, turno_id INTEGER NOT NULL, monto REAL NOT NULL, categoria TEXT NOT NULL, nota TEXT, fecha_hora TEXT NOT NULL)');
+          await d.execute('CREATE TABLE ajustes(clave TEXT PRIMARY KEY, valor TEXT NOT NULL)');
+          await d.insert('turnos', {'fecha': '2025-03-14', 'hora_apertura': '2025-03-14 08:00:00'});
+          await d.insert('clientes', {'nombre': 'Ana', 'creado': '2025-03-14 07:00:00'});
+          await d.insert('pagos_cliente', {'cliente_id': 1, 'monto': 10.0, 'medio': 'Efectivo', 'fecha_hora': '2025-03-14 07:30:00'});
+          await d.insert('pagos_cliente', {'cliente_id': 1, 'monto': 20.0, 'medio': 'Yape', 'fecha_hora': '2025-03-14 07:40:00'});
+          for (var i = 0; i < 3; i++) {
+            await d.insert('carreras', {'turno_id': 1, 'monto': 5.0, 'fecha_hora': '2025-03-14 09:0$i:00', 'medio_pago': 'Adelanto', 'cliente_id': 1, 'cliente_txt': 'Ana'});
+          }
+        }));
+    await viejo.close();
+    final nueva = await AppDatabase.abrir(factory: databaseFactoryFfi, path: ruta);
+    final t = (await nueva.turnoDeHoy())!;
+    final r = await nueva.resumenTurno(t);
+    expect(r.carreras.map((c) => c.medioPago).toList(), ['Efectivo', 'Efectivo', 'Yape']);
+    expect(r.carreras.every((c) => c.deAdelanto), true);
+    expect((await nueva.clientePorId(1))!.saldo, 15);
     await nueva.cerrar();
     await dir.delete(recursive: true);
   });

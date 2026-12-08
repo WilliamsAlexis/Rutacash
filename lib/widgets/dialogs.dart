@@ -5,6 +5,7 @@ import '../app_state.dart';
 import '../models/models.dart';
 import '../theme/app_themes.dart';
 import '../utils/formatters.dart';
+import 'detalles_carrera.dart';
 import 'glass_card.dart';
 import 'clientes_widgets.dart';
 
@@ -241,7 +242,7 @@ class SelectorMedioPago extends StatelessWidget {
 }
 
 /// Monto y medio de pago elegidos para una carrera.
-typedef CarreraElegida = ({double monto, String medio, int? clienteId, String? clienteNombre, bool pagada});
+typedef CarreraElegida = ({double monto, String medio, int? clienteId, String? clienteNombre, bool pagada, DetallesCarrera detalles});
 
 /// Hoja inferior: elige cómo pagó (Yape, Plin, Efectivo, Otro) y toca el monto (S/3 a S/10) o "Otro monto".
 Future<CarreraElegida?> elegirMontoCarrera(BuildContext context) {
@@ -253,11 +254,12 @@ Future<CarreraElegida?> elegirMontoCarrera(BuildContext context) {
       final p = paletaDe(ctx);
       var medio = estado.ultimoMedio;
       var pagoCliente = false; // si hay cliente: ¿pagó la carrera?
+      var detalles = DetallesCarrera.vacio;
       ClienteResumen? cliente;
       return StatefulBuilder(
         builder: (ctx, setSt) => SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+            padding: EdgeInsets.fromLTRB(20, 20, 20, 16 + MediaQuery.of(ctx).viewInsets.bottom),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -309,7 +311,9 @@ Future<CarreraElegida?> elegirMontoCarrera(BuildContext context) {
                     onChanged: (v) => setSt(() => pagoCliente = v),
                   ),
                 ],
-                const SizedBox(height: 16),
+                const SizedBox(height: 4),
+                DetallesEditor(onChanged: (d) => detalles = d),
+                const SizedBox(height: 12),
                 Text('Toca el monto de la carrera', style: TextStyle(color: p.textoSuave)),
                 const SizedBox(height: 8),
                 GridView.count(
@@ -330,6 +334,7 @@ Future<CarreraElegida?> elegirMontoCarrera(BuildContext context) {
                           clienteId: cliente?.cliente.id,
                           clienteNombre: cliente?.cliente.nombre,
                           pagada: cliente == null || pagoCliente,
+                          detalles: detalles,
                         )),
                       ),
                   ],
@@ -351,6 +356,7 @@ Future<CarreraElegida?> elegirMontoCarrera(BuildContext context) {
                         clienteId: cliente?.cliente.id,
                         clienteNombre: cliente?.cliente.nombre,
                         pagada: cliente == null || pagoCliente,
+                          detalles: detalles,
                       ));
                     }
                   },
@@ -368,6 +374,7 @@ Future<CarreraElegida?> elegirMontoCarrera(BuildContext context) {
 Future<CarreraElegida?> pedirCorreccionCarrera(BuildContext context, Carrera c) {
   final ctrl = TextEditingController(text: _num(c.monto));
   var medio = c.medioPago;
+  var detalles = c.detalles;
   String? error;
   return showDialog<CarreraElegida>(
     context: context,
@@ -389,6 +396,8 @@ Future<CarreraElegida?> pedirCorreccionCarrera(BuildContext context, Carrera c) 
               SelectorMedioPago(valor: medio, onChanged: (m) => setSt(() => medio = m))
             else
               Text('De la cuenta de ${c.clienteNombre ?? "un cliente"}', style: TextStyle(color: paletaDe(ctx).textoSuave)),
+            const SizedBox(height: 6),
+            DetallesEditor(inicial: c.detalles, onChanged: (d) => detalles = d),
           ]),
         ),
         actions: [
@@ -399,7 +408,7 @@ Future<CarreraElegida?> pedirCorreccionCarrera(BuildContext context, Carrera c) 
               if (v == null) {
                 setSt(() => error = 'Escribe un monto válido');
               } else {
-                Navigator.pop(ctx, (monto: v, medio: medio, clienteId: c.clienteId, clienteNombre: c.clienteNombre, pagada: c.pagada));
+                Navigator.pop(ctx, (monto: v, medio: medio, clienteId: c.clienteId, clienteNombre: c.clienteNombre, pagada: c.pagada, detalles: detalles));
               }
             },
             child: const Text('Guardar'),

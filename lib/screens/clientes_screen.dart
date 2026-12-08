@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../app_state.dart';
 import '../models/models.dart';
+import '../utils/comprobante.dart';
 import '../utils/formatters.dart';
 import '../utils/estado_cuenta_imagen.dart';
 import '../utils/lima_time.dart';
@@ -225,13 +226,14 @@ class _DetalleClienteScreenState extends State<DetalleClienteScreen> {
     final r = await elegirCarreraCuenta(context, c.cliente.nombre);
     if (r == null) return;
     await _seguro(() async {
-      await s.agregarCarrera(r.monto, r.medio ?? 'Efectivo', c.cliente.id, r.pagada);
+      final carreraId = await s.agregarCarrera(r.monto, r.medio ?? 'Efectivo', c.cliente.id, r.pagada, r.detalles);
       await s.cambioClientes();
       if (mounted) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(SnackBar(
-            duration: const Duration(seconds: 2),
+            duration: const Duration(seconds: 5),
+            action: SnackBarAction(label: 'Comprobante', onPressed: () => compartirComprobante(context, carreraId)),
             content: Text('Carrera de ${soles(r.monto)} anotada · '
                 '${r.pagada ? 'pagada (${r.medio})' : 'se descuenta del adelanto o queda pendiente'}'),
           ));
@@ -243,7 +245,7 @@ class _DetalleClienteScreenState extends State<DetalleClienteScreen> {
     final r = await corregirCarreraCuenta(context, m);
     if (r == null) return;
     await _seguro(() async {
-      await s.db.corregirCarreraCuenta(m.id, r.monto, pagada: r.pagada, medio: r.medio ?? (m.medio == medioAdelanto ? medioAdelanto : null));
+      await s.db.corregirCarreraCuenta(m.id, r.monto, pagada: r.pagada, medio: r.medio, detalles: r.detalles);
       await s.refrescar(); // los ingresos del día cambian si pasó a pagada
       await s.cambioClientes();
     });
@@ -452,7 +454,7 @@ class _DetalleClienteScreenState extends State<DetalleClienteScreen> {
                   ),
                   if (movs.isEmpty)
                     Padding(padding: const EdgeInsets.all(10), child: Text('Sin movimientos todavía.', style: TextStyle(color: p.textoSuave))),
-                  for (final m in movs) _FilaMovimiento(m: m, onCorregir: () => _corregir(s, m), onEliminar: () => _eliminar(s, m)),
+                  for (final m in movs) _FilaMovimiento(m: m, onCorregir: () => _corregir(s, m), onEliminar: () => _eliminar(s, m), onCompartir: () => compartirComprobante(context, m.id)),
                 ]),
               ),
 const SizedBox(height: 14),              NeonButton(                label: 'Limpiar cuenta',                icon: Icons.cleaning_services,                outlined: true,                color: p.egreso,                height: 52,                fontSize: 18,                onPressed: () => _limpiarCuenta(s, c),              ),
@@ -465,7 +467,8 @@ const SizedBox(height: 14),              NeonButton(                label: 'Limp
 }
 
 class _FilaMovimiento extends StatelessWidget {
-  const _FilaMovimiento({required this.m, required this.onCorregir, required this.onEliminar});
+  const _FilaMovimiento({required this.m, required this.onCorregir, required this.onEliminar, required this.onCompartir});
+  final VoidCallback onCompartir;
   final MovimientoCuenta m;
   final VoidCallback onCorregir;
   final VoidCallback onEliminar;
@@ -479,7 +482,7 @@ class _FilaMovimiento extends StatelessWidget {
     final detalle = m.esPago
         ? (m.medio ?? '')
         : pagada
-            ? (m.medio == medioAdelanto ? 'Con su adelanto' : 'Pagada${m.medio != null ? ' · ${m.medio}' : ''}')
+            ? (m.deAdelanto ? 'Con su adelanto · ${m.medio}' : 'Pagada${m.medio != null ? ' · ${m.medio}' : ''}')
             : 'PENDIENTE de cobro';
     return ListTile(
       dense: true,
@@ -491,7 +494,7 @@ class _FilaMovimiento extends StatelessWidget {
       ),
       title: Text(titulo, style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: Text(
-        '${fechaCorta(LimaTime.parse(m.fechaHora))} ${LimaTime.hhmm(m.fechaHora)}${detalle.isEmpty ? '' : ' · $detalle'}',
+        '${fechaCorta(LimaTime.parse(m.fechaHora))} ${LimaTime.hhmm(m.fechaHora)}${detalle.isEmpty ? '' : ' · $detalle'}${m.detalles.resumen != null ? '\n${m.detalles.resumen}' : ''}',
         style: TextStyle(color: p.textoSuave),
       ),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -499,8 +502,13 @@ class _FilaMovimiento extends StatelessWidget {
             style: TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 20, color: color)),
         PopupMenuButton<String>(
           icon: Icon(Icons.more_vert, color: p.textoSuave),
-          onSelected: (v) => v == 'c' ? onCorregir() : onEliminar(),
+          onSelected: (v) => switch (v) {
+            'c' => onCorregir(),
+            's' => onCompartir(),
+            _ => onEliminar(),
+          },
           itemBuilder: (_) => [
+            if (!m.esPago) const PopupMenuItem(value: 's', child: Text('Compartir comprobante')),
             if (!m.esPago) const PopupMenuItem(value: 'c', child: Text('Corregir')),
             const PopupMenuItem(value: 'x', child: Text('Eliminar')),
           ],

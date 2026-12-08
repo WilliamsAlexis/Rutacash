@@ -180,15 +180,18 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Último medio de pago usado (se recuerda mientras la app está abierta).
   String ultimoMedio = 'Efectivo';
 
-  Future<void> agregarCarrera(double monto, String medio, [int? clienteId, bool pagada = true]) async {
+  /// Registra la carrera y devuelve su id (para compartir el comprobante).
+  Future<int> agregarCarrera(double monto, String medio,
+      [int? clienteId, bool pagada = true, DetallesCarrera detalles = DetallesCarrera.vacio]) async {
     if (clienteId == null || pagada) ultimoMedio = medio;
-    await db.agregarCarrera(turnoHoy!.id, monto, medio, clienteId, pagada);
+    final id = await db.agregarCarrera(turnoHoy!.id, monto, medio, clienteId, pagada, detalles);
     revision++;
     await refrescar();
+    return id;
   }
 
-  Future<void> corregirCarrera(int id, double monto, String medio) async {
-    await db.corregirCarrera(id, monto, medio);
+  Future<void> corregirCarrera(int id, double monto, String medio, [DetallesCarrera? detalles]) async {
+    await db.corregirCarrera(id, monto, medio, detalles);
     await refrescar();
   }
 

@@ -105,10 +105,13 @@ class _ResumenPorMontoState extends State<ResumenPorMonto> {
 
 /// Lista de movimientos del turno con la hora de cada uno.
 class ListaMovimientos extends StatefulWidget {
-  const ListaMovimientos({super.key, required this.resumen, this.onEditar, this.onEliminar, this.plegable = false});
+  const ListaMovimientos({super.key, required this.resumen, this.onEditar, this.onEliminar, this.onCompartir, this.plegable = false});
   final ResumenTurno resumen;
   final void Function(Movimiento)? onEditar;
   final void Function(Movimiento)? onEliminar;
+
+  /// Comprobante de una carrera (solo se ofrece en los ingresos).
+  final void Function(Movimiento)? onCompartir;
 
   /// Si es true, el panel arranca oculto y tiene botón "Mostrar todos" / "Ocultar".
   final bool plegable;
@@ -127,7 +130,7 @@ class _ListaMovimientosState extends State<ListaMovimientos> {
     final abierto = _abierto || cap;
     final p = paletaDe(context);
     final resumen = widget.resumen;
-    final onEditar = widget.onEditar, onEliminar = widget.onEliminar;
+    final onEditar = widget.onEditar, onEliminar = widget.onEliminar, onCompartir = widget.onCompartir;
     final movs = resumen.movimientos;
     return GlassCard(
       padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
@@ -171,7 +174,7 @@ class _ListaMovimientosState extends State<ListaMovimientos> {
               ),
               title: Text(m.titulo, style: const TextStyle(fontWeight: FontWeight.w600)),
               subtitle: Text(
-                '${LimaTime.hhmm(m.fechaHora)}${m.cliente != null ? ' · Cliente: ${m.cliente}' : (m.medio != null ? ' · ${m.medio}' : '')}${m.pendiente ? ' · PENDIENTE de cobro' : (m.medio == medioAdelanto ? ' · con su adelanto' : '')}${m.nota != null ? ' · ${m.nota}' : ''}',
+                '${LimaTime.hhmm(m.fechaHora)}${m.cliente != null ? ' · Cliente: ${m.cliente}' : (m.medio != null ? ' · ${m.medio}' : '')}${m.pendiente ? ' · PENDIENTE de cobro' : (m.cliente != null && m.medio != null ? ' · ${m.medio}${m.deAdelanto ? ' (de su adelanto)' : ''}' : '')}${m.nota != null ? ' · ${m.nota}' : ''}${m.detalle != null ? '\n${m.detalle}' : ''}',
                 style: TextStyle(color: m.pendiente ? colorMedio(medioCuenta, p) : p.textoSuave),
               ),
               trailing: Row(
@@ -186,13 +189,18 @@ class _ListaMovimientosState extends State<ListaMovimientos> {
                       color: m.pendiente ? colorMedio(medioCuenta, p) : (m.esIngreso ? p.ingreso : p.egreso),
                     ),
                   ),
-                  if (onEditar != null || onEliminar != null)
+                  if (onEditar != null || onEliminar != null || (onCompartir != null && m.esIngreso))
                     PopupMenuButton<String>(
                       icon: Icon(Icons.more_vert, color: p.textoSuave),
-                      onSelected: (v) => v == 'e' ? onEditar?.call(m) : onEliminar?.call(m),
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'e', child: Text('Corregir')),
-                        PopupMenuItem(value: 'x', child: Text('Eliminar')),
+                      onSelected: (v) => switch (v) {
+                        'e' => onEditar?.call(m),
+                        'c' => onCompartir?.call(m),
+                        _ => onEliminar?.call(m),
+                      },
+                      itemBuilder: (_) => [
+                        if (onCompartir != null && m.esIngreso) const PopupMenuItem(value: 'c', child: Text('Compartir comprobante')),
+                        if (onEditar != null) const PopupMenuItem(value: 'e', child: Text('Corregir')),
+                        if (onEliminar != null) const PopupMenuItem(value: 'x', child: Text('Eliminar')),
                       ],
                     ),
                 ],

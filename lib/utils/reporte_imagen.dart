@@ -207,3 +207,40 @@ Future<void> compartirPng(Uint8List png, String nombre, {String? texto}) async {
     if (await f.exists()) await f.delete();
   }
 }
+
+/// Comprobante de una carrera (para compartir con el pasajero o cliente).
+Future<Uint8List> comprobanteCarreraPng(Carrera c, {String? conductor, required RutaPalette p}) {
+  final f = LimaTime.parse(c.fechaHora);
+  final String estado;
+  Color? colorTotal = _verde;
+  if (!c.pagada) {
+    estado = 'Pendiente de pago';
+    colorTotal = const Color(0xFFE8590C);
+  } else if (c.deAdelanto) {
+    estado = 'Pagado con su adelanto · ${c.medioPago}';
+  } else {
+    estado = 'Pagado · ${c.medioPago}';
+  }
+  final d = c.detalles;
+  return generarReportePng(
+    titulo: 'Comprobante de carrera',
+    subtitulo: 'N° ${c.id.toString().padLeft(6, '0')}',
+    resumen: [
+      fila('Fecha', fechaCorta(f)),
+      fila('Hora', LimaTime.hhmm(c.fechaHora)),
+      if (c.clienteNombre != null) fila('Cliente', c.clienteNombre!),
+      fila('Estado', estado, color: c.pagada ? null : colorTotal),
+      if (conductor != null && conductor.trim().isNotEmpty) fila('Conductor', conductor),
+    ],
+    total: fila('Total', soles(c.monto), color: colorTotal),
+    secciones: [
+      if (!d.esVacio)
+        SeccionReporte('Detalles del viaje', [
+          if (d.pasajero != null) fila('Pasajero: ${d.pasajero}', ''),
+          if (d.origen != null) fila('Partida: ${d.origen}', ''),
+          if (d.destino != null) fila('Destino: ${d.destino}', ''),
+        ]),
+    ],
+    p: p,
+  );
+}

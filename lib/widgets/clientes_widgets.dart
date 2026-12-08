@@ -6,6 +6,7 @@ import '../app_state.dart';
 import '../models/models.dart';
 import '../utils/formatters.dart';
 import 'dialogs.dart';
+import 'detalles_carrera.dart';
 import 'glass_card.dart';
 
 /// Texto y color del saldo de un cliente.
@@ -280,7 +281,7 @@ class _BuscadorClientesState extends State<_BuscadorClientes> {
 }
 
 /// Datos de una carrera de la cuenta de un cliente.
-typedef CarreraCuentaElegida = ({double monto, bool pagada, String? medio});
+typedef CarreraCuentaElegida = ({double monto, bool pagada, String? medio, DetallesCarrera detalles});
 
 /// Anota una carrera al cliente: ¿la pagó? Si pagó, ¿con qué medio? Luego toca el monto.
 Future<CarreraCuentaElegida?> elegirCarreraCuenta(BuildContext context, String nombreCliente) {
@@ -291,10 +292,11 @@ Future<CarreraCuentaElegida?> elegirCarreraCuenta(BuildContext context, String n
       final p = paletaDe(ctx);
       var pagada = false;
       var medio = 'Efectivo';
+      var detalles = DetallesCarrera.vacio;
       return StatefulBuilder(
         builder: (ctx, setSt) => SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+            padding: EdgeInsets.fromLTRB(20, 20, 20, 16 + MediaQuery.of(ctx).viewInsets.bottom),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text('Carrera para $nombreCliente', style: Theme.of(ctx).textTheme.titleLarge),
               const SizedBox(height: 10),
@@ -313,7 +315,8 @@ Future<CarreraCuentaElegida?> elegirCarreraCuenta(BuildContext context, String n
                 const SizedBox(height: 8),
                 SelectorMedioPago(valor: medio, onChanged: (m) => setSt(() => medio = m)),
               ],
-              const SizedBox(height: 14),
+              DetallesEditor(onChanged: (d) => detalles = d),
+              const SizedBox(height: 10),
               Text('Toca el monto de la carrera', style: TextStyle(color: p.textoSuave)),
               const SizedBox(height: 8),
               GridView.count(
@@ -328,7 +331,7 @@ Future<CarreraCuentaElegida?> elegirCarreraCuenta(BuildContext context, String n
                     NeonButton(
                       label: 'S/$m',
                       fontSize: 26,
-                      onPressed: () => Navigator.pop(ctx, (monto: m.toDouble(), pagada: pagada, medio: pagada ? medio : null)),
+                      onPressed: () => Navigator.pop(ctx, (monto: m.toDouble(), pagada: pagada, medio: pagada ? medio : null, detalles: detalles)),
                     ),
                 ],
               ),
@@ -342,7 +345,7 @@ Future<CarreraCuentaElegida?> elegirCarreraCuenta(BuildContext context, String n
                 fontSize: 20,
                 onPressed: () async {
                   final v = await pedirMonto(ctx, titulo: 'Otro monto', boton: 'Registrar');
-                  if (v != null && ctx.mounted) Navigator.pop(ctx, (monto: v, pagada: pagada, medio: pagada ? medio : null));
+                  if (v != null && ctx.mounted) Navigator.pop(ctx, (monto: v, pagada: pagada, medio: pagada ? medio : null, detalles: detalles));
                 },
               ),
             ]),
@@ -358,6 +361,7 @@ Future<CarreraCuentaElegida?> corregirCarreraCuenta(BuildContext context, Movimi
   final ctrl = TextEditingController(text: m.monto == m.monto.roundToDouble() ? '${m.monto.round()}' : '${m.monto}');
   var pagada = m.pagada;
   var medio = m.medio ?? 'Efectivo';
+  var detalles = m.detalles;
   String? error;
   return showDialog<CarreraCuentaElegida>(
     context: context,
@@ -383,6 +387,7 @@ Future<CarreraCuentaElegida?> corregirCarreraCuenta(BuildContext context, Movimi
               ),
               if (pagada) SelectorMedioPago(valor: medio, onChanged: (x) => setSt(() => medio = x)),
             ],
+            DetallesEditor(inicial: m.detalles, onChanged: (d) => detalles = d),
           ]),
         ),
         actions: [
@@ -393,7 +398,7 @@ Future<CarreraCuentaElegida?> corregirCarreraCuenta(BuildContext context, Movimi
               if (v == null) {
                 setSt(() => error = 'Escribe un monto válido');
               } else {
-                Navigator.pop(ctx, (monto: v, pagada: pagada, medio: pagada ? medio : null));
+                Navigator.pop(ctx, (monto: v, pagada: pagada, medio: pagada ? medio : null, detalles: detalles));
               }
             },
             child: const Text('Guardar'),

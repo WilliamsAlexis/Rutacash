@@ -6,6 +6,7 @@ import '../models/models.dart';
 import '../theme/app_themes.dart';
 import '../utils/formatters.dart';
 import '../utils/lima_time.dart';
+import '../utils/comprobante.dart';
 import '../utils/reporte_imagen.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/medios_pago_chart.dart';
@@ -399,7 +400,7 @@ class DetalleTurnoScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-              ListaMovimientos(resumen: r),
+              ListaMovimientos(resumen: r, onCompartir: (m) => compartirComprobante(context, m.id)),
             ],
           );
         },

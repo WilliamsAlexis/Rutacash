@@ -110,7 +110,7 @@ Future<Uint8List> generarEstadoCuentaPng(
       colMonto = verde;
       monto = '+${soles(m.monto)}';
     } else if (m.pagada) {
-      detalle = m.medio == medioAdelanto ? 'Carrera · con su adelanto' : 'Carrera · pagada${m.medio != null ? ' (${m.medio})' : ''}';
+      detalle = m.deAdelanto ? 'Carrera · con su adelanto (${m.medio})' : 'Carrera · pagada${m.medio != null ? ' (${m.medio})' : ''}';
       colMonto = gris;
       monto = soles(m.monto);
     } else {
@@ -118,7 +118,9 @@ Future<Uint8List> generarEstadoCuentaPng(
       colMonto = rojo;
       monto = soles(m.monto);
     }
-    tp(detalle, 30, texto, w: FontWeight.w600, maxW: 560).paint(canvas, Offset(margen + 230, y + 12));
+    final extra = m.esPago ? null : m.detalles.resumen;
+    tp(detalle, 30, texto, w: FontWeight.w600, maxW: 560).paint(canvas, Offset(margen + 230, y + (extra == null ? 12 : 4)));
+    if (extra != null) tp(extra, 22, gris, maxW: 560).paint(canvas, Offset(margen + 230, y + 46));
     final tm = tp(monto, 36, colMonto, w: FontWeight.w700, fam: 'Rajdhani', al: TextAlign.right, maxW: 240);
     tm.paint(canvas, Offset(ancho - margen - tm.width, y + 18));
     y += filaAlto;

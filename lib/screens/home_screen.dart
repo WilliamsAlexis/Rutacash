@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../models/models.dart';
+import '../utils/comprobante.dart';
 import '../utils/formatters.dart';
 import '../utils/lima_time.dart';
 import '../widgets/dialogs.dart';
@@ -95,12 +96,13 @@ class HomeScreen extends StatelessWidget {
               final m = e.monto;
               await _seguro(context, () async {
                 HapticFeedback.lightImpact();
-                await s.agregarCarrera(m, e.medio, e.clienteId, e.pagada);
+                final carreraId = await s.agregarCarrera(m, e.medio, e.clienteId, e.pagada, e.detalles);
                 if (context.mounted) {
                   ScaffoldMessenger.of(context)
                     ..hideCurrentSnackBar()
                     ..showSnackBar(SnackBar(
-                      duration: const Duration(seconds: 1),
+                      duration: const Duration(seconds: 5),
+                      action: SnackBarAction(label: 'Comprobante', onPressed: () => compartirComprobante(context, carreraId)),
                       content: Text(e.clienteNombre == null
                           ? 'Carrera de ${soles(m)} · ${e.medio} registrada'
                           : 'Carrera de ${soles(m)} para ${e.clienteNombre} · ${e.pagada ? 'pagada (${e.medio})' : 'se descuenta del adelanto o queda pendiente'}'),
@@ -145,6 +147,7 @@ class HomeScreen extends StatelessWidget {
             plegable: true,
             onEditar: s.puedeRegistrar ? (m) => _corregir(context, s, r, m) : null,
             onEliminar: s.puedeRegistrar ? (m) => _eliminar(context, s, m) : null,
+            onCompartir: (m) => compartirComprobante(context, m.id),
           ),
       ],
     );
@@ -175,7 +178,7 @@ class HomeScreen extends StatelessWidget {
     if (m.esIngreso) {
       final c = r.carreras.firstWhere((x) => x.id == m.id);
       final v = await pedirCorreccionCarrera(context, c);
-      if (v != null && context.mounted) await _seguro(context, () => s.corregirCarrera(m.id, v.monto, v.medio));
+      if (v != null && context.mounted) await _seguro(context, () => s.corregirCarrera(m.id, v.monto, v.medio, v.detalles));
     } else {
       final g = r.gastos.firstWhere((x) => x.id == m.id);
       final d = await pedirGasto(context, existente: g);

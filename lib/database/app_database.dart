@@ -23,7 +23,7 @@ class AppDatabase {
   AppDatabase._(this._db);
   final Database _db;
 
-  static const _version = 5;
+  static const _version = 7;
   static const formatoRespaldo = 'rutacash-backup-v1';
 
   /// Abre la base. En pruebas se puede pasar [factory] y [path] (inMemoryDatabasePath).
@@ -46,6 +46,12 @@ class AppDatabase {
             await db.execute('CREATE INDEX idx_carreras_cliente ON carreras(cliente_id)');
           }
           if (viejo < 4) await _crearCarrerasCliente(db);
+          if (viejo < 6) {
+            // v6: detalles adicionales de la carrera (para quién es, partida y destino).
+            await db.execute('ALTER TABLE carreras ADD COLUMN pasajero TEXT');
+            await db.execute('ALTER TABLE carreras ADD COLUMN origen TEXT');
+            await db.execute('ALTER TABLE carreras ADD COLUMN destino TEXT');
+          }
           if (viejo < 5) {
             // v5: las carreras de clientes viven en los turnos (pagada/pendiente) y se pueden ocultar de la cuenta.
             await db.execute('ALTER TABLE carreras ADD COLUMN pagada INTEGER NOT NULL DEFAULT 1');
@@ -54,6 +60,16 @@ class AppDatabase {
             await db.execute("UPDATE carreras SET pagada = 0 WHERE cliente_id IS NOT NULL AND medio_pago = 'A cuenta'");
             await db.execute('UPDATE carreras SET cliente_txt = (SELECT nombre FROM clientes WHERE id = carreras.cliente_id) WHERE cliente_id IS NOT NULL');
             await db.execute('DROP TABLE IF EXISTS carreras_cliente');
+          }
+          if (viejo < 7) {
+            // v7: las carreras cubiertas con adelanto toman el medio con que el cliente adelantó (antes: "Adelanto").
+            await db.execute('ALTER TABLE carreras ADD COLUMN de_adelanto INTEGER NOT NULL DEFAULT 0');
+            final filas = await db.query('carreras', where: "medio_pago = 'Adelanto' AND cliente_id IS NOT NULL", orderBy: 'fecha_hora, id');
+            for (final f in filas) {
+              final medio = await _medioSiguienteAdelanto(db, f['cliente_id'] as int);
+              await db.update('carreras', {'de_adelanto': 1, 'medio_pago': medio}, where: 'id = ?', whereArgs: [f['id']]);
+            }
+            await db.execute("UPDATE carreras SET medio_pago = 'Efectivo' WHERE medio_pago = 'Adelanto'");
           }
         },
         onCreate: (db, v) async {
@@ -84,7 +100,11 @@ class AppDatabase {
               cliente_id INTEGER REFERENCES clientes(id) ON DELETE SET NULL,
               pagada INTEGER NOT NULL DEFAULT 1,
               en_cuenta INTEGER NOT NULL DEFAULT 1,
-              cliente_txt TEXT
+              cliente_txt TEXT,
+              pasajero TEXT,
+              origen TEXT,
+              destino TEXT,
+              de_adelanto INTEGER NOT NULL DEFAULT 0
             )''');
           await db.execute('''
             CREATE TABLE gastos(
@@ -237,12 +257,14 @@ class AppDatabase {
   /// - [pagada] true: la pagó ahora con [medio] y suma a los ingresos.
   /// - [pagada] false: se descuenta de su adelanto si le alcanza (suma a los ingresos);
   ///   si no, queda PENDIENTE de cobro y no suma a los ingresos hasta que pague.
-  Future<void> agregarCarrera(int turnoId, double monto, [String medio = 'Efectivo', int? clienteId, bool pagada = true]) async {
+  Future<int> agregarCarrera(int turnoId, double monto,
+      [String medio = 'Efectivo', int? clienteId, bool pagada = true, DetallesCarrera detalles = DetallesCarrera.vacio]) async {
     if (monto <= 0) throw ArgumentError('Monto inválido');
-    await _db.transaction((txn) async {
+    return _db.transaction((txn) async {
       await _exigirTurnoAbierto(txn, turnoId);
       var medioFinal = mediosPago.contains(medio) ? medio : 'Otro';
       var cobrada = true;
+      var deAdelanto = false;
       String? nombre;
       if (clienteId != null) {
         final n = await txn.query('clientes', columns: ['nombre'], where: 'id = ?', whereArgs: [clienteId]);
@@ -250,14 +272,15 @@ class AppDatabase {
         nombre = n.first['nombre'] as String;
         if (!pagada) {
           if (await _disponible(txn, clienteId) + 0.0001 >= monto) {
-            medioFinal = medioAdelanto;
+            medioFinal = await _medioSiguienteAdelanto(txn, clienteId);
+            deAdelanto = true;
           } else {
             medioFinal = medioCuenta;
             cobrada = false;
           }
         }
       }
-      await txn.insert('carreras', {
+      return txn.insert('carreras', {
         'turno_id': turnoId,
         'monto': monto,
         'fecha_hora': LimaTime.ahoraTexto(),
@@ -265,7 +288,11 @@ class AppDatabase {
         'cliente_id': clienteId,
         'cliente_txt': nombre,
         'pagada': cobrada ? 1 : 0,
+        'de_adelanto': deAdelanto ? 1 : 0,
         'en_cuenta': 1,
+        'pasajero': detalles.pasajero,
+        'origen': detalles.origen,
+        'destino': detalles.destino,
       });
     });
   }
@@ -285,9 +312,25 @@ class AppDatabase {
     final r = await db.rawQuery('''
       SELECT COALESCE((SELECT SUM(monto) FROM pagos_cliente WHERE cliente_id = ?), 0)
            - COALESCE((SELECT SUM(monto) FROM carreras
-                       WHERE cliente_id = ? AND en_cuenta = 1 AND pagada = 1 AND medio_pago = ?), 0) AS d''',
-        [clienteId, clienteId, medioAdelanto]);
+                       WHERE cliente_id = ? AND en_cuenta = 1 AND pagada = 1 AND de_adelanto = 1), 0) AS d''',
+        [clienteId, clienteId]);
     return (r.first['d'] as num).toDouble();
+  }
+
+  /// Medio del adelanto del que se descontará la próxima carrera: los adelantos se gastan del más antiguo al más nuevo
+  /// (si adelantó S/20 en efectivo y S/30 por Yape, las primeras carreras salen como Efectivo y luego como Yape).
+  static Future<String> _medioSiguienteAdelanto(DatabaseExecutor db, int clienteId) async {
+    final r = await db.rawQuery(
+        'SELECT COALESCE(SUM(monto), 0) AS u FROM carreras WHERE cliente_id = ? AND en_cuenta = 1 AND pagada = 1 AND de_adelanto = 1',
+        [clienteId]);
+    final usado = (r.first['u'] as num).toDouble();
+    final pagos = await db.query('pagos_cliente', where: 'cliente_id = ?', whereArgs: [clienteId], orderBy: 'fecha_hora, id');
+    var acum = 0.0;
+    for (final p in pagos) {
+      acum += (p['monto'] as num).toDouble();
+      if (usado + 0.0001 < acum) return p['medio'] as String;
+    }
+    return pagos.isEmpty ? 'Efectivo' : pagos.last['medio'] as String;
   }
 
   /// Con un adelanto nuevo se cobran, de la más antigua a la más nueva, las carreras pendientes que alcancen.
@@ -298,26 +341,52 @@ class AppDatabase {
     for (final c in pend) {
       final m = (c['monto'] as num).toDouble();
       if (disp + 0.0001 < m) break;
-      await db.update('carreras', {'pagada': 1, 'medio_pago': medioAdelanto}, where: 'id = ?', whereArgs: [c['id']]);
+      final medio = await _medioSiguienteAdelanto(db, clienteId);
+      await db.update('carreras', {'pagada': 1, 'de_adelanto': 1, 'medio_pago': medio}, where: 'id = ?', whereArgs: [c['id']]);
       disp -= m;
     }
   }
 
   /// Corrige monto (y medio, solo en carreras sin cliente: las de cliente se corrigen desde su cuenta).
-  Future<void> corregirCarrera(int id, double monto, [String medio = 'Efectivo']) async {
+  Future<void> corregirCarrera(int id, double monto, [String medio = 'Efectivo', DetallesCarrera? detalles]) async {
     if (monto <= 0) throw ArgumentError('Monto inválido');
     await _db.rawUpdate(
       'UPDATE carreras SET monto = ?, medio_pago = CASE WHEN cliente_id IS NULL AND cliente_txt IS NULL THEN ? ELSE medio_pago END WHERE id = ?',
       [monto, mediosPago.contains(medio) ? medio : 'Otro', id],
     );
+    if (detalles != null) await _guardarDetalles(id, detalles);
+  }
+
+  Future<void> _guardarDetalles(int id, DetallesCarrera d) => _db.update(
+        'carreras', {'pasajero': d.pasajero, 'origen': d.origen, 'destino': d.destino},
+        where: 'id = ?', whereArgs: [id]);
+
+  /// Una carrera con el nombre de su cliente (para el comprobante).
+  Future<Carrera?> carreraPorId(int id) async {
+    final r = await _db.rawQuery(
+        'SELECT c.*, COALESCE(cl.nombre, c.cliente_txt) AS cliente_nombre FROM carreras c LEFT JOIN clientes cl ON cl.id = c.cliente_id WHERE c.id = ?',
+        [id]);
+    return r.isEmpty ? null : Carrera.fromMap(r.first);
   }
 
   /// Corrige una carrera de la cuenta de un cliente: monto y si ya pagó (con qué medio).
   /// Al marcarla pagada, suma a los ingresos del día al que pertenece.
-  Future<void> corregirCarreraCuenta(int id, double monto, {required bool pagada, String? medio}) async {
+  Future<void> corregirCarreraCuenta(int id, double monto, {required bool pagada, String? medio, DetallesCarrera? detalles}) async {
     if (monto <= 0) throw ArgumentError('Monto inválido');
-    final m = pagada ? ((mediosPago.contains(medio) || medio == medioAdelanto) ? medio! : 'Efectivo') : medioCuenta;
-    await _db.update('carreras', {'monto': monto, 'pagada': pagada ? 1 : 0, 'medio_pago': m}, where: 'id = ?', whereArgs: [id]);
+    final actual = await _db.query('carreras', columns: ['medio_pago', 'de_adelanto', 'pagada'], where: 'id = ?', whereArgs: [id]);
+    final eraAdelanto = actual.isNotEmpty && actual.first['de_adelanto'] == 1 && actual.first['pagada'] == 1;
+    final String m;
+    var deAdelanto = false;
+    if (!pagada) {
+      m = medioCuenta;
+    } else {
+      m = mediosPago.contains(medio) ? medio! : (eraAdelanto ? actual.first['medio_pago'] as String : 'Efectivo');
+      // Si sigue pagada con el mismo medio, conserva que se descontó del adelanto.
+      deAdelanto = eraAdelanto && m == actual.first['medio_pago'];
+    }
+    await _db.update('carreras', {'monto': monto, 'pagada': pagada ? 1 : 0, 'medio_pago': m, 'de_adelanto': deAdelanto ? 1 : 0},
+        where: 'id = ?', whereArgs: [id]);
+    if (detalles != null) await _guardarDetalles(id, detalles);
   }
 
   /// El cliente paga todas sus carreras pendientes con [medio]: pasan a ingresos de su día. Devuelve el total cobrado.
@@ -469,6 +538,11 @@ class AppDatabase {
       for (final r in carreras) {
         // Respaldos viejos: las carreras "A cuenta" estaban sin cobrar.
         if (!r.containsKey('pagada') && r['medio_pago'] == medioCuenta) r['pagada'] = 0;
+        // Respaldos de la 1.7 a la 1.10 marcaban las carreras con adelanto con el medio "Adelanto".
+        if (r['medio_pago'] == 'Adelanto') {
+          r['medio_pago'] = 'Efectivo';
+          r['de_adelanto'] = 1;
+        }
         await txn.insert('carreras', r);
       }
       for (final r in pagosCliente) {
@@ -519,10 +593,10 @@ class AppDatabase {
       SELECT cl.*,
         COALESCE((SELECT SUM(monto) FROM pagos_cliente WHERE cliente_id = cl.id), 0) AS adelantos,
         COALESCE((SELECT SUM(monto) FROM carreras WHERE cliente_id = cl.id AND en_cuenta = 1
-                  AND pagada = 1 AND medio_pago = '$medioAdelanto'), 0) AS usado,
+                  AND pagada = 1 AND de_adelanto = 1), 0) AS usado,
         COALESCE((SELECT SUM(monto) FROM carreras WHERE cliente_id = cl.id AND en_cuenta = 1 AND pagada = 0), 0) AS pendientes,
         COALESCE((SELECT SUM(monto) FROM carreras WHERE cliente_id = cl.id AND en_cuenta = 1
-                  AND pagada = 1 AND medio_pago <> '$medioAdelanto'), 0) AS pagadas,
+                  AND pagada = 1 AND de_adelanto = 0), 0) AS pagadas,
         (SELECT COUNT(*) FROM carreras WHERE cliente_id = cl.id AND en_cuenta = 1) AS n,
         (SELECT MAX(f) FROM (
            SELECT MAX(fecha_hora) AS f FROM carreras WHERE cliente_id = cl.id AND en_cuenta = 1
@@ -579,6 +653,9 @@ class AppDatabase {
           fechaHora: m['fecha_hora'] as String,
           pagada: (m['pagada'] as int) == 1,
           medio: (m['pagada'] as int) == 1 ? m['medio_pago'] as String? : null,
+          deAdelanto: (m['pagada'] as int) == 1 && (m['de_adelanto'] as int) == 1,
+          detalles: DetallesCarrera(
+              pasajero: m['pasajero'] as String?, origen: m['origen'] as String?, destino: m['destino'] as String?),
         ),
       for (final m in pagos)
         MovimientoCuenta(
