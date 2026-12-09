@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../app_state.dart';
 import '../models/models.dart';
 import '../utils/comprobante.dart';
+import '../widgets/aviso_carrera.dart';
 import '../utils/formatters.dart';
 import '../utils/lima_time.dart';
 import '../widgets/dialogs.dart';
@@ -98,15 +99,13 @@ class HomeScreen extends StatelessWidget {
                 HapticFeedback.lightImpact();
                 final carreraId = await s.agregarCarrera(m, e.medio, e.clienteId, e.pagada, e.detalles);
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context)
-                    ..hideCurrentSnackBar()
-                    ..showSnackBar(SnackBar(
-                      duration: const Duration(seconds: 5),
-                      action: SnackBarAction(label: 'Comprobante', onPressed: () => compartirComprobante(context, carreraId)),
-                      content: Text(e.clienteNombre == null
-                          ? 'Carrera de ${soles(m)} · ${e.medio} registrada'
-                          : 'Carrera de ${soles(m)} para ${e.clienteNombre} · ${e.pagada ? 'pagada (${e.medio})' : 'se descuenta del adelanto o queda pendiente'}'),
-                    ));
+                  mostrarAvisoCarrera(
+                    context,
+                    mensaje: e.clienteNombre == null
+                        ? 'Carrera de ${soles(m)} registrada\n${e.medio}'
+                        : 'Carrera de ${soles(m)} para ${e.clienteNombre}\n${e.pagada ? 'pagada (${e.medio})' : 'se descuenta del adelanto o queda pendiente'}',
+                    onComprobante: () => compartirComprobante(context, carreraId),
+                  );
                 }
               });
             },

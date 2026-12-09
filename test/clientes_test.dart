@@ -241,6 +241,49 @@ void main() {
     expect((await db.clientePorId(id))!.usado, 0);
   });
 
+  test('quitar una carrera pagada de la cuenta no la borra de los movimientos ni baja los ingresos', () async {
+    final id = await db.crearCliente('Madel');
+    final t = await db.aperturarHoy();
+    await db.agregarCarrera(t.id, 4, 'Plin', id, true);
+    await db.agregarCarrera(t.id, 4, 'Plin', id, true);
+    final antes = (await db.resumenTurno(t)).ingresos;
+    for (final m in await db.movimientosCliente(id)) {
+      await db.quitarCarreraDeCuenta(m.id);
+    }
+    expect(await db.movimientosCliente(id), isEmpty);
+    expect((await db.clientePorId(id))!.carreras, 0);
+    final r = await db.resumenTurno(t);
+    expect(r.carreras.length, 2);
+    expect(r.ingresos, antes);
+  });
+
+  test('no se puede quitar de la cuenta una carrera pendiente ni una descontada del adelanto', () async {
+    final a = await db.crearCliente('Pend');
+    final b = await db.crearCliente('Adel');
+    await db.agregarPagoCliente(b, 20, 'Yape', null);
+    final t = await db.aperturarHoy();
+    await db.agregarCarrera(t.id, 5, 'Efectivo', a, false); // pendiente
+    await db.agregarCarrera(t.id, 5, 'Efectivo', b, false); // del adelanto
+    final pend = (await db.movimientosCliente(a)).single;
+    final adel = (await db.movimientosCliente(b)).firstWhere((m) => !m.esPago);
+    await expectLater(() => db.quitarCarreraDeCuenta(pend.id), throwsStateError);
+    await expectLater(() => db.quitarCarreraDeCuenta(adel.id), throwsStateError);
+  });
+
+  test('las carreras de días anteriores no se pueden corregir ni eliminar', () async {
+    final id = await db.crearCliente('Ayer');
+    final t = await db.aperturarHoy();
+    final carrera = await db.agregarCarrera(t.id, 5, 'Efectivo', id, true);
+    ahoraUtc = ahoraUtc.add(const Duration(days: 1)); // ya es otro día
+    await expectLater(() => db.corregirCarrera(carrera, 9), throwsStateError);
+    await expectLater(() => db.corregirCarreraCuenta(carrera, 9, pagada: true, medio: 'Yape'), throwsStateError);
+    await expectLater(() => db.eliminarCarrera(carrera), throwsStateError);
+    expect((await db.resumenTurno(t)).ingresos, 5);
+    // Quitarla de la cuenta sí se puede: no altera los ingresos.
+    await db.quitarCarreraDeCuenta(carrera);
+    expect((await db.resumenTurno(t)).ingresos, 5);
+  });
+
   test('respaldo incluye clientes y pagos', () async {
     final id = await db.crearCliente('Rosa');
     await db.agregarPagoCliente(id, 30, 'Yape', null);

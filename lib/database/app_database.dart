@@ -350,6 +350,7 @@ class AppDatabase {
   /// Corrige monto (y medio, solo en carreras sin cliente: las de cliente se corrigen desde su cuenta).
   Future<void> corregirCarrera(int id, double monto, [String medio = 'Efectivo', DetallesCarrera? detalles]) async {
     if (monto <= 0) throw ArgumentError('Monto inválido');
+    await _exigirCarreraDeHoy(id);
     await _db.rawUpdate(
       'UPDATE carreras SET monto = ?, medio_pago = CASE WHEN cliente_id IS NULL AND cliente_txt IS NULL THEN ? ELSE medio_pago END WHERE id = ?',
       [monto, mediosPago.contains(medio) ? medio : 'Otro', id],
@@ -373,6 +374,7 @@ class AppDatabase {
   /// Al marcarla pagada, suma a los ingresos del día al que pertenece.
   Future<void> corregirCarreraCuenta(int id, double monto, {required bool pagada, String? medio, DetallesCarrera? detalles}) async {
     if (monto <= 0) throw ArgumentError('Monto inválido');
+    await _exigirCarreraDeHoy(id);
     final actual = await _db.query('carreras', columns: ['medio_pago', 'de_adelanto', 'pagada'], where: 'id = ?', whereArgs: [id]);
     final eraAdelanto = actual.isNotEmpty && actual.first['de_adelanto'] == 1 && actual.first['pagada'] == 1;
     final String m;
@@ -401,7 +403,33 @@ class AppDatabase {
     });
   }
 
-  Future<void> eliminarCarrera(int id) => _db.delete('carreras', where: 'id = ?', whereArgs: [id]);
+  /// Elimina la carrera de los movimientos del día (y de los ingresos). Solo las de hoy: las de días anteriores no se tocan.
+  Future<void> eliminarCarrera(int id) async {
+    await _exigirCarreraDeHoy(id);
+    await _db.delete('carreras', where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Quita una carrera pagada del estado de cuenta del cliente SIN borrarla de los movimientos ni del historial
+  /// (los ingresos no cambian). Las pendientes de cobro y las descontadas del adelanto no se pueden quitar una por una.
+  Future<void> quitarCarreraDeCuenta(int id) async {
+    final r = await _db.query('carreras', columns: ['pagada', 'de_adelanto'], where: 'id = ?', whereArgs: [id]);
+    if (r.isEmpty) return;
+    if (r.first['pagada'] != 1) {
+      throw StateError('Esta carrera está pendiente de cobro. Cóbrala primero para poder quitarla de la cuenta.');
+    }
+    if (r.first['de_adelanto'] == 1) {
+      throw StateError('Esta carrera se descontó del adelanto. Para reiniciar la cuenta usa "Limpiar cuenta".');
+    }
+    await _db.update('carreras', {'en_cuenta': 0}, where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Las carreras de días anteriores no se pueden corregir ni borrar, para no alterar los ingresos de ese día.
+  Future<void> _exigirCarreraDeHoy(int id) async {
+    final r = await _db.rawQuery('SELECT t.fecha FROM carreras c JOIN turnos t ON t.id = c.turno_id WHERE c.id = ?', [id]);
+    if (r.isNotEmpty && r.first['fecha'] != LimaTime.hoy()) {
+      throw StateError('Esta carrera es de un día anterior y ya no se puede modificar, para no alterar los ingresos.');
+    }
+  }
 
   // ───────────────────────── Gastos ─────────────────────────
 

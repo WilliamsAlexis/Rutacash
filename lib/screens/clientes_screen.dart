@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import '../app_state.dart';
 import '../models/models.dart';
 import '../utils/comprobante.dart';
+import '../widgets/aviso_carrera.dart';
 import '../utils/formatters.dart';
 import '../utils/estado_cuenta_imagen.dart';
 import '../utils/lima_time.dart';
@@ -207,11 +208,13 @@ class _DetalleClienteScreenState extends State<DetalleClienteScreen> {
 
   void _aviso(String t) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
 
+  bool _esDeHoy(MovimientoCuenta m) => m.fechaHora.startsWith(LimaTime.hoy());
+
   Future<void> _seguro(Future<void> Function() f) async {
     try {
       await f();
     } catch (e) {
-      if (mounted) _aviso('Ocurrió un error: $e');
+      if (mounted) _aviso(e is StateError ? e.message : 'Ocurrió un error: $e');
     }
   }
 
@@ -229,19 +232,21 @@ class _DetalleClienteScreenState extends State<DetalleClienteScreen> {
       final carreraId = await s.agregarCarrera(r.monto, r.medio ?? 'Efectivo', c.cliente.id, r.pagada, r.detalles);
       await s.cambioClientes();
       if (mounted) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(
-            duration: const Duration(seconds: 5),
-            action: SnackBarAction(label: 'Comprobante', onPressed: () => compartirComprobante(context, carreraId)),
-            content: Text('Carrera de ${soles(r.monto)} anotada · '
-                '${r.pagada ? 'pagada (${r.medio})' : 'se descuenta del adelanto o queda pendiente'}'),
-          ));
+        mostrarAvisoCarrera(
+          context,
+          mensaje: 'Carrera de ${soles(r.monto)} anotada\n'
+              '${r.pagada ? 'pagada (${r.medio})' : 'se descuenta del adelanto o queda pendiente'}',
+          onComprobante: () => compartirComprobante(context, carreraId),
+        );
       }
     });
   }
 
   Future<void> _corregir(AppState s, MovimientoCuenta m) async {
+    if (!_esDeHoy(m)) {
+      _aviso('Esta carrera es de un día anterior y ya no se puede modificar, para no alterar los ingresos.');
+      return;
+    }
     final r = await corregirCarreraCuenta(context, m);
     if (r == null) return;
     await _seguro(() async {
@@ -251,22 +256,21 @@ class _DetalleClienteScreenState extends State<DetalleClienteScreen> {
     });
   }
 
+  /// Un adelanto se elimina; una carrera solo se QUITA de la cuenta (sigue en los movimientos y el historial).
   Future<void> _eliminar(AppState s, MovimientoCuenta m) async {
     final ok = await confirmar(context,
-        titulo: m.esPago ? 'Eliminar adelanto' : 'Eliminar carrera',
+        titulo: m.esPago ? 'Eliminar adelanto' : 'Quitar de la cuenta',
         mensaje: m.esPago
             ? '¿Eliminar el adelanto de ${soles(m.monto)}? El saldo del cliente cambiará.'
-            : '¿Eliminar la carrera de ${soles(m.monto)} del ${fechaCorta(LimaTime.parse(m.fechaHora))}? '
-                'También se quitará de los movimientos de ese día${m.pagada ? ' y de sus ingresos' : ''}.',
-        aceptar: 'Eliminar',
-        peligro: true);
+            : '¿Quitar la carrera de ${soles(m.monto)} de la cuenta de este cliente? Seguirá en los movimientos y en el historial: tus ingresos no cambian.',
+        aceptar: m.esPago ? 'Eliminar' : 'Quitar de la cuenta',
+        peligro: m.esPago);
     if (!ok) return;
     await _seguro(() async {
       if (m.esPago) {
         await s.db.eliminarPagoCliente(m.id);
       } else {
-        await s.db.eliminarCarrera(m.id);
-        await s.refrescar();
+        await s.db.quitarCarreraDeCuenta(m.id);
       }
       await s.cambioClientes();
     });
@@ -454,7 +458,7 @@ class _DetalleClienteScreenState extends State<DetalleClienteScreen> {
                   ),
                   if (movs.isEmpty)
                     Padding(padding: const EdgeInsets.all(10), child: Text('Sin movimientos todavía.', style: TextStyle(color: p.textoSuave))),
-                  for (final m in movs) _FilaMovimiento(m: m, onCorregir: () => _corregir(s, m), onEliminar: () => _eliminar(s, m), onCompartir: () => compartirComprobante(context, m.id)),
+                  for (final m in movs) _FilaMovimiento(m: m, editable: m.esPago || _esDeHoy(m), onCorregir: () => _corregir(s, m), onEliminar: () => _eliminar(s, m), onCompartir: () => compartirComprobante(context, m.id)),
                 ]),
               ),
 const SizedBox(height: 14),              NeonButton(                label: 'Limpiar cuenta',                icon: Icons.cleaning_services,                outlined: true,                color: p.egreso,                height: 52,                fontSize: 18,                onPressed: () => _limpiarCuenta(s, c),              ),
@@ -467,8 +471,11 @@ const SizedBox(height: 14),              NeonButton(                label: 'Limp
 }
 
 class _FilaMovimiento extends StatelessWidget {
-  const _FilaMovimiento({required this.m, required this.onCorregir, required this.onEliminar, required this.onCompartir});
+  const _FilaMovimiento({required this.m, required this.editable, required this.onCorregir, required this.onEliminar, required this.onCompartir});
   final VoidCallback onCompartir;
+
+  /// false: carrera de un día anterior (no se puede corregir para no alterar los ingresos).
+  final bool editable;
   final MovimientoCuenta m;
   final VoidCallback onCorregir;
   final VoidCallback onEliminar;
@@ -509,8 +516,8 @@ class _FilaMovimiento extends StatelessWidget {
           },
           itemBuilder: (_) => [
             if (!m.esPago) const PopupMenuItem(value: 's', child: Text('Compartir comprobante')),
-            if (!m.esPago) const PopupMenuItem(value: 'c', child: Text('Corregir')),
-            const PopupMenuItem(value: 'x', child: Text('Eliminar')),
+            if (!m.esPago && editable) const PopupMenuItem(value: 'c', child: Text('Corregir')),
+            PopupMenuItem(value: 'x', child: Text(m.esPago ? 'Eliminar adelanto' : 'Quitar de la cuenta')),
           ],
         ),
       ]),
