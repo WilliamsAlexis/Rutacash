@@ -11,16 +11,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 enum Bloqueo { ninguno, patron, clave }
 
 /// Por dónde se envía el código.
-enum CanalCodigo { sms, whatsapp, correo }
+enum CanalCodigo { sms, whatsapp }
 
 /// Resultado de comprobar un código recibido por SMS.
 enum ResultadoCodigo { correcto, incorrecto, vencido, bloqueado, sinCodigo }
 
 /// Envía un SMS desde el chip del teléfono. En pruebas se reemplaza por uno falso.
 typedef EnviadorSms = Future<void> Function(String numero, String texto);
-
-/// Abre la app de correo con el mensaje listo para enviar a [correo] (sin servidores ni contraseñas).
-typedef EnviadorCorreo = Future<void> Function(String correo, String asunto, String texto);
 
 /// Abre WhatsApp con el mensaje listo en el chat contigo mismo ([numero] = +51XXXXXXXXX): solo hay que tocar Enviar.
 typedef EnviadorWhatsapp = Future<void> Function(String numero, String texto);
@@ -51,12 +48,12 @@ Future<void> enviarSmsAndroid(String numero, String texto) async {
             '"Permitir ajustes restringidos", y luego Permisos > SMS > Permitir.');
       case 'tiempo':
         throw SmsSinConfirmacion('Android no confirmó el envío del mensaje, pero puede llegar en unos minutos. '
-            'Si en 1 o 2 minutos no llega, tu línea probablemente no tiene saldo o plan de SMS: usa WhatsApp o el correo.');
+            'Si en 1 o 2 minutos no llega, tu línea probablemente no tiene saldo o plan de SMS: usa WhatsApp.');
       case 'sin_sim':
         throw SeguridadError('No se detectó un chip (SIM) para enviar el mensaje de texto.');
       default:
         throw SeguridadError('No se pudo enviar el mensaje de texto (${e.message ?? e.code}). '
-            'Los SMS usan el saldo de mensajes de tu línea, no los datos. También puedes recibir el código por correo.');
+            'Los SMS usan el saldo de mensajes de tu línea, no los datos. También puedes recibir el código por WhatsApp.');
     }
   }
 }
@@ -67,17 +64,7 @@ Future<void> abrirWhatsappAndroid(String numero, String texto) async {
   try {
     await canal.invokeMethod('whatsapp', {'numero': numero.replaceAll('+', ''), 'texto': texto});
   } on PlatformException {
-    throw SeguridadError('No se encontró WhatsApp en este teléfono. Usa el SMS o el correo.');
-  }
-}
-
-/// Abre la app de correo del teléfono con el código escrito: solo hay que tocar "Enviar".
-Future<void> abrirCorreoAndroid(String correo, String asunto, String texto) async {
-  const canal = MethodChannel('rutacash/sms');
-  try {
-    await canal.invokeMethod('correo', {'correo': correo, 'asunto': asunto, 'texto': texto});
-  } on PlatformException {
-    throw SeguridadError('No se encontró una app de correo en este teléfono. Instala o abre Gmail e inicia sesión.');
+    throw SeguridadError('No se encontró WhatsApp en este teléfono. Usa el SMS.');
   }
 }
 
@@ -85,16 +72,14 @@ Future<void> abrirCorreoAndroid(String correo, String asunto, String texto) asyn
 /// huella y recuperación. Todo se guarda solo en el teléfono (preferencias privadas de la app).
 /// Las claves y los códigos se guardan como hash con sal, nunca en texto.
 class Seguridad extends ChangeNotifier {
-  Seguridad(this._p, {EnviadorSms? enviador, EnviadorCorreo? enviadorCorreo, EnviadorWhatsapp? enviadorWhatsapp, DateTime Function()? reloj, LocalAuthentication? auth})
+  Seguridad(this._p, {EnviadorSms? enviador, EnviadorWhatsapp? enviadorWhatsapp, DateTime Function()? reloj, LocalAuthentication? auth})
       : _enviar = enviador ?? enviarSmsAndroid,
-        _enviarCorreo = enviadorCorreo ?? abrirCorreoAndroid,
         _enviarWhatsapp = enviadorWhatsapp ?? abrirWhatsappAndroid,
         _reloj = reloj ?? DateTime.now,
         _auth = auth;
 
   final SharedPreferences _p;
   final EnviadorSms _enviar;
-  final EnviadorCorreo _enviarCorreo;
   final EnviadorWhatsapp _enviarWhatsapp;
   final DateTime Function() _reloj;
   LocalAuthentication? _auth;
@@ -109,7 +94,7 @@ class Seguridad extends ChangeNotifier {
   static const esperaReenvio = Duration(seconds: 60);
 
   static const _kTel = 'sec_telefono';
-  static const _kCorreo = 'sec_correo';
+  static const _kCuentaCorreo = 'sec_cuenta_correo';
   static const _kTipo = 'sec_tipo';
   static const _kSal = 'sec_sal';
   static const _kHash = 'sec_hash';
@@ -120,6 +105,7 @@ class Seguridad extends ChangeNotifier {
   static const _kCodSal = 'sec_cod_sal';
   static const _kCodExp = 'sec_cod_exp';
   static const _kCodNum = 'sec_cod_num';
+  static const _kCodCanal = 'sec_cod_canal';
   static const _kCodInt = 'sec_cod_int';
   static const _kCodEnv = 'sec_cod_env';
 
@@ -152,34 +138,41 @@ class Seguridad extends ChangeNotifier {
     return null;
   }
 
-  // ───────────── Correo (opcional) ─────────────
+  // ───────────── Cuenta de Google (recuperación) ─────────────
 
-  String? get correo => _p.getString(_kCorreo);
-  bool get tieneCorreo => correo != null;
+  /// Correo de la cuenta de Google vinculada a esta app (null si aún no hay).
+  String? get cuentaCorreo => _p.getString(_kCuentaCorreo);
+  bool get tieneCuenta => cuentaCorreo != null;
 
-  /// "ju•••@gmail.com" para mostrar sin revelar todo el correo.
-  String get correoOculto {
-    final c = correo;
-    if (c == null) return '';
-    final i = c.indexOf('@');
-    return '${c.substring(0, i < 2 ? i : 2)}•••${c.substring(i)}';
-  }
+  /// "wi•••@gmail.com" para mostrar sin revelar todo el correo.
+  String get cuentaCorreoOculto => _ocultar(cuentaCorreo);
 
-  static bool validarCorreo(String c) => RegExp(r'^[\w.+\-]+@[\w\-]+(\.[\w\-]+)+$').hasMatch(c.trim());
+  /// ¿Hay alguna forma de recuperar el acceso? (cuenta de Google verificada o número verificado)
+  bool get tieneRecuperacion => tieneCuenta || tieneTelefono;
 
-  /// Guarda (o quita, si es null o vacío) el correo de recuperación.
-  Future<void> guardarCorreo(String? c) async {
-    final t = c?.trim() ?? '';
-    if (t.isEmpty) {
-      await _p.remove(_kCorreo);
-    } else {
-      if (!validarCorreo(t)) throw SeguridadError('Escribe un correo válido.');
-      await _p.setString(_kCorreo, t.toLowerCase());
+  /// Vincula la cuenta de Google con la que se inició sesión. Si hay un patrón o contraseña activos y la app ya estaba
+  /// vinculada a OTRA cuenta, se rechaza: si no, cualquiera con el teléfono podría cambiar la cuenta y saltarse el bloqueo.
+  Future<void> vincularCuenta(String correo) async {
+    final c = correo.trim().toLowerCase();
+    if (c.isEmpty) return;
+    final actual = cuentaCorreo;
+    if (actual != null && actual != c && tieneBloqueo) {
+      throw SeguridadError('Esta app está protegida y vinculada a otra cuenta de Google ($cuentaCorreoOculto). '
+          'Inicia sesión con esa cuenta, o quita el bloqueo desde Perfil para cambiar de cuenta.');
     }
+    if (actual == c) return;
+    await _p.setString(_kCuentaCorreo, c);
     notifyListeners();
   }
 
-  // ───────────── Código por SMS o correo (15 minutos) ─────────────
+  static String _ocultar(String? c) {
+    if (c == null) return '';
+    final i = c.indexOf('@');
+    if (i < 0) return c;
+    return '${c.substring(0, i < 2 ? i : 2)}•••${c.substring(i)}';
+  }
+
+  // ───────────── Código por SMS o WhatsApp (15 minutos) ─────────────
 
   DateTime? get codigoVenceEn {
     final ms = _p.getInt(_kCodExp);
@@ -199,38 +192,30 @@ class Seguridad extends ChangeNotifier {
   String _codigoAleatorio() => (Random.secure().nextInt(900000) + 100000).toString();
 
   /// Genera un código de 6 dígitos, lo guarda (con hash) por 15 minutos y lo envía por SMS a [destino]
-  /// (o por WhatsApp / correo según [canal]). Devuelve un aviso si el envío no se pudo confirmar pero el código sigue activo.
+  /// (o por WhatsApp según [canal]). Devuelve un aviso si el envío no se pudo confirmar pero el código sigue activo.
   Future<String?> enviarCodigo(String destino, {CanalCodigo canal = CanalCodigo.sms}) async {
-    final porCorreo = canal == CanalCodigo.correo;
-    final String d;
-    if (porCorreo) {
-      d = destino.trim().toLowerCase();
-      if (!validarCorreo(d)) throw SeguridadError('Escribe un correo válido.');
-    } else {
-      final n = normalizarTelefono(destino);
-      if (n == null) throw SeguridadError('Escribe un número de celular válido (9 dígitos).');
-      d = n;
-    }
-    if (segundosParaReenviar > 0 && _p.getString(_kCodNum) == d) {
+    final d = normalizarTelefono(destino);
+    if (d == null) throw SeguridadError('Escribe un número de celular válido (9 dígitos).');
+    // La espera de 60 s es por número y por canal: si el SMS no llega, se puede pedir enseguida por WhatsApp.
+    if (segundosParaReenviar > 0 && _p.getString(_kCodNum) == d && _p.getString(_kCodCanal) == canal.name) {
       throw SeguridadError('Espera ${segundosParaReenviar}s para pedir otro código.');
     }
     final codigo = _codigoAleatorio();
     final sal = _salNueva();
-    final antes = {for (final k in [_kCodHash, _kCodSal, _kCodExp, _kCodNum, _kCodInt, _kCodEnv]) k: _p.get(k)};
+    final antes = {for (final k in [_kCodHash, _kCodSal, _kCodExp, _kCodNum, _kCodCanal, _kCodInt, _kCodEnv]) k: _p.get(k)};
     await _p.setString(_kCodHash, _hash(codigo, sal));
     await _p.setString(_kCodSal, sal);
     await _p.setInt(_kCodExp, _reloj().add(vigenciaCodigo).millisecondsSinceEpoch);
     await _p.setString(_kCodNum, d);
+    await _p.setString(_kCodCanal, canal.name);
     await _p.setInt(_kCodInt, 0);
     await _p.setInt(_kCodEnv, _reloj().millisecondsSinceEpoch);
+    final texto = 'Rutacash: tu código de verificación es $codigo. Vence en 15 minutos. No lo compartas.';
     try {
       if (canal == CanalCodigo.whatsapp) {
-        await _enviarWhatsapp(d, 'Rutacash: tu código de verificación es $codigo. Vence en 15 minutos. No lo compartas.');
-      } else if (porCorreo) {
-        await _enviarCorreo(d, 'Rutacash: código de verificación',
-            'Tu código de verificación de Rutacash es $codigo. Vence en 15 minutos. No lo compartas con nadie.');
+        await _enviarWhatsapp(d, texto);
       } else {
-        await _enviar(d, 'Rutacash: tu código de verificación es $codigo. Vence en 15 minutos. No lo compartas.');
+        await _enviar(d, texto);
       }
       return null;
     } on SmsSinConfirmacion catch (e) {
@@ -280,9 +265,6 @@ class Seguridad extends ChangeNotifier {
 
   int get intentosRestantesCodigo => maxIntentosCodigo - (_p.getInt(_kCodInt) ?? 0);
 
-  /// Número al que se envió el último código (para guardarlo al verificarlo).
-  String? get numeroPendiente => _p.getString(_kCodNum);
-
   Future<void> _borrarCodigo() async {
     for (final k in [_kCodHash, _kCodSal, _kCodExp, _kCodInt]) {
       await _p.remove(k);
@@ -290,10 +272,10 @@ class Seguridad extends ChangeNotifier {
   }
 
   /// Guarda el número como verificado (llamar solo tras [ResultadoCodigo.correcto]).
-  Future<void> guardarTelefono(String numero, {String? correo}) async {
+  Future<void> guardarTelefono(String numero) async {
     await _p.setString(_kTel, numero);
-    if (correo != null && correo.trim().isNotEmpty && validarCorreo(correo)) await _p.setString(_kCorreo, correo.trim().toLowerCase());
     await _p.remove(_kCodNum);
+    await _p.remove(_kCodCanal);
     await _p.remove(_kCodEnv);
     notifyListeners();
   }
@@ -340,23 +322,23 @@ class Seguridad extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Pone o cambia la contraseña. Requiere un número verificado (para poder recuperarla).
+  /// Pone o cambia la contraseña. Requiere una cuenta de Google o un número verificado (para poder recuperarla).
   Future<void> establecerClave(String clave) async {
     final e = validarClave(clave);
     if (e != null) throw SeguridadError(e);
-    _exigirTelefono();
+    _exigirRecuperacion();
     await _guardarSecreto(Bloqueo.clave, _secretoClave(clave));
   }
 
   /// Pone o cambia el patrón (lista de puntos 0..8 en el orden dibujado).
   Future<void> establecerPatron(List<int> puntos) async {
     if (puntos.length < minPuntosPatron) throw SeguridadError('Une al menos $minPuntosPatron puntos');
-    _exigirTelefono();
+    _exigirRecuperacion();
     await _guardarSecreto(Bloqueo.patron, _secretoPatron(puntos));
   }
 
-  void _exigirTelefono() {
-    if (!tieneTelefono) throw SeguridadError('Primero verifica tu número de celular para poder recuperar el acceso.');
+  void _exigirRecuperacion() {
+    if (!tieneRecuperacion) throw SeguridadError('Primero inicia sesión con Google (o verifica tu número) para poder recuperar el acceso.');
   }
 
   /// Quita el bloqueo (y la huella, que depende de él).

@@ -10,6 +10,8 @@ import 'package:share_plus/share_plus.dart';
 
 import '../app_state.dart';
 import '../models/models.dart';
+import '../nube/respaldo_card.dart';
+import '../nube/respaldo_nube.dart';
 import '../seguridad/seguridad_card.dart';
 import '../theme/app_themes.dart';
 import '../utils/formatters.dart';
@@ -185,6 +187,16 @@ class PerfilScreen extends StatelessWidget {
         ),
         const SizedBox(height: 20),
 
+        // ── Respaldo en la nube ──
+        if (s.nube != null) ...[
+          Text('Respaldo en la nube', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text('Una copia de seguridad en tu cuenta de Google. Opcional.', style: TextStyle(color: p.textoSuave, fontSize: 13)),
+          const SizedBox(height: 10),
+          const RespaldoNubeCard(),
+          const SizedBox(height: 20),
+        ],
+
         // ── Zona de peligro ──
         NeonButton(
           label: 'Borrar historial de carreras',
@@ -206,7 +218,7 @@ class PerfilScreen extends StatelessWidget {
           onPressed: () => _borrar(context, s),
         ),
         const SizedBox(height: 18),
-        Center(child: Text('Rutacash 1.0 · todo se guarda solo en tu celular', style: TextStyle(color: p.textoSuave, fontSize: 12))),
+        Center(child: Text('Rutacash · tus datos están en tu celular y en tu respaldo de Google', style: TextStyle(color: p.textoSuave, fontSize: 12))),
       ],
     );
   }
@@ -276,7 +288,8 @@ class PerfilScreen extends StatelessWidget {
           titulo: 'Restaurar respaldo',
           mensaje: 'Se reemplazarán todos los datos actuales por los del archivo. ¿Continuar?',
           aceptar: 'Restaurar',
-          peligro: true);
+          peligro: true,
+          estado: s);
       if (!ok) return;
       await s.restaurar(texto);
       if (context.mounted) _msg(context, 'Datos restaurados correctamente');
@@ -293,26 +306,67 @@ class PerfilScreen extends StatelessWidget {
         mensaje: 'Se eliminarán todos tus turnos, carreras, gastos y carreras (incluidas las pendientes de cobro de clientes) para empezar de nuevo. '
             'Tu perfil, tu tema y tus clientes con sus adelantos se conservan. Esta acción no se puede deshacer.',
         aceptar: 'Sí, borrar historial',
-        peligro: true);
+        peligro: true,
+        estado: s,
+        total: true);
     if (!ok) return;
     await s.borrarHistorial();
     if (context.mounted) _msg(context, 'Historial borrado. Puedes empezar de nuevo.');
   }
 
   Future<void> _borrar(BuildContext context, AppState s) async {
+    final conNube = s.nube?.conSesion == true;
     final a = await confirmar(context,
         titulo: 'Borrar todos mis datos',
-        mensaje: 'Se eliminarán tu perfil, turnos, carreras y gastos de este celular.',
+        mensaje: 'Se eliminarán tu perfil, turnos, carreras, gastos y clientes de este celular.',
         aceptar: 'Continuar',
-        peligro: true);
+        peligro: true,
+        estado: s,
+        total: true);
     if (!a || !context.mounted) return;
-    final b = await confirmar(context,
-        titulo: '¿Estás completamente seguro?',
-        mensaje: 'Esta acción no se puede deshacer. Si quieres conservar algo, exporta un respaldo antes.',
-        aceptar: 'Sí, borrar todo',
-        peligro: true);
-    if (!b) return;
-    await s.borrarTodo(); // la app vuelve a la pantalla de bienvenida
+    // Con sesión, se pregunta si la copia de la nube también se borra (lo normal, para que ambas queden iguales).
+    var borrarNube = conNube;
+    final b = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSt) => AlertDialog(
+          title: const Text('¿Estás completamente seguro?'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Esta acción no se puede deshacer. Si quieres conservar algo, exporta un respaldo antes.'),
+            if (conNube) ...[
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: borrarNube,
+                onChanged: (v) => setSt(() => borrarNube = v ?? true),
+                title: const Text('Borrar también mi respaldo de la nube', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text(borrarNube
+                    ? 'No quedará ninguna copia.'
+                    : 'La copia de la nube se conserva: podrás restaurarla al volver a iniciar sesión.'),
+              ),
+            ] else if (s.nube?.modoLocal == true) ...[
+              const SizedBox(height: 8),
+              const Text('Estás en modo local: no hay copia en la nube, no se podrá recuperar.', style: TextStyle(fontWeight: FontWeight.w700)),
+            ],
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: paletaDe(ctx).egreso),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Sí, borrar todo'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (b != true) return;
+    try {
+      await s.borrarTodo(borrarNube: borrarNube); // la app vuelve a la pantalla de inicio
+    } on NubeError catch (e) {
+      if (context.mounted) _msg(context, 'No se borró nada: ${e.mensaje}');
+    }
   }
 }
 

@@ -5,23 +5,53 @@ import '../app_state.dart';
 import '../models/models.dart';
 import '../theme/app_themes.dart';
 import '../utils/formatters.dart';
+import '../nube/respaldo_nube.dart';
 import 'detalles_carrera.dart';
 import 'glass_card.dart';
 import 'clientes_widgets.dart';
 
+/// Frase que explica qué pasará con la copia en la nube al borrar o cambiar datos (o null si no aplica).
+/// Con sesión de Google, los cambios se reflejan en la nube; en modo local no hay copia que los proteja.
+String? avisoNube(AppState s, {bool total = false}) {
+  final n = s.nube;
+  if (n == null) return null;
+  if (n.modoLocal) {
+    return 'Modo local: no hay copia en la nube, así que no se podrá recuperar.';
+  }
+  if (!n.conSesion) return null;
+  final cuando = n.politicaRed == PoliticaRed.manual ? 'cuando toques Sincronizar' : 'en unos segundos (o al volver el internet)';
+  return total
+      ? 'Tu cuenta está sincronizada: también se borrará de la nube $cuando, y después no podrás recuperarlo.'
+      : 'Tu cuenta está sincronizada: el cambio también se hará en la nube $cuando.';
+}
+
 /// Diálogo de confirmación genérico. Devuelve true si el usuario acepta.
+/// Con [estado], agrega el aviso de qué pasará en la nube ([total] para borrados grandes).
 Future<bool> confirmar(
   BuildContext context, {
   required String titulo,
   required String mensaje,
   String aceptar = 'Aceptar',
   bool peligro = false,
+  AppState? estado,
+  bool total = false,
 }) async {
+  final aviso = estado == null ? null : avisoNube(estado, total: total);
   final r = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
       title: Text(titulo),
-      content: Text(mensaje),
+      content: aviso == null
+          ? Text(mensaje)
+          : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(mensaje),
+              const SizedBox(height: 12),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(estado!.nube!.modoLocal ? Icons.warning_amber_rounded : Icons.cloud_sync_outlined, size: 20, color: const Color(0xFFFF9800)),
+                const SizedBox(width: 8),
+                Expanded(child: Text(aviso, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
+              ]),
+            ]),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
         FilledButton(

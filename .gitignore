@@ -47,3 +47,6 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 releases_locales/
+
+# Configuración de Firebase de cada instalación (se descarga de la consola de Firebase)
+android/app/google-services.json

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_state.dart';
@@ -9,6 +10,10 @@ import 'database/app_database.dart';
 import 'utils/actualizador.dart';
 import 'screens/main_shell.dart';
 import 'screens/registro_screen.dart';
+import 'nube/firebase_nube.dart';
+import 'nube/inicio_google.dart';
+import 'nube/red_conectividad.dart';
+import 'nube/respaldo_nube.dart';
 import 'seguridad/pantallas.dart';
 import 'seguridad/seguridad.dart';
 import 'theme/app_themes.dart';
@@ -23,7 +28,13 @@ Future<void> main() async {
   // Todo es local: base SQLite + preferencias del teléfono. Sin internet.
   final prefs = await SharedPreferences.getInstance();
   final db = await AppDatabase.abrir();
-  final state = AppState(db, ThemeController(prefs), Seguridad(prefs));
+  // Respaldo en la nube (opcional): si Firebase no arranca, la app funciona igual sin nube.
+  RespaldoNube? nube;
+  if (await iniciarFirebase()) {
+    nube = RespaldoNube(prefs, CuentaGoogle(), AlmacenFirestore(),
+        versionApp: (await PackageInfo.fromPlatform()).version, red: RedConectividad());
+  }
+  final state = AppState(db, ThemeController(prefs), Seguridad(prefs), nube: nube);
   Actualizador.limpiarDescargas(); // borra instaladores viejos, sin esperar
   await state.iniciar();
   runApp(RutacashApp(state: state));
@@ -69,7 +80,7 @@ class RutacashApp extends StatelessWidget {
   }
 }
 
-/// Decide qué pantalla mostrar: registro → verificar número → elegir protección → bloqueo → app.
+/// Decide qué pantalla mostrar: bloqueo → inicio de sesión con Google → registro → elegir protección → app.
 class PuertaSeguridad extends StatefulWidget {
   const PuertaSeguridad({super.key});
   @override
@@ -80,8 +91,6 @@ class _PuertaState extends State<PuertaSeguridad> with WidgetsBindingObserver {
   /// Se vuelve a pedir el bloqueo si la app estuvo fuera de pantalla más de este tiempo.
   static const _tiempoFuera = Duration(minutes: 2);
   bool _desbloqueado = false;
-  bool _nuevo = false; // se registró en esta sesión: el número es obligatorio
-  bool _omitido = false;
   DateTime? _pausa;
 
   @override
@@ -113,31 +122,31 @@ class _PuertaState extends State<PuertaSeguridad> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final sec = s.seguridad;
+    final nube = s.nube;
     return ListenableBuilder(
-      listenable: sec,
+      listenable: Listenable.merge([sec, if (nube != null) nube]),
       builder: (context, _) {
+        // Sin sesión de Google (ni modo local elegido) o con la decisión del respaldo pendiente no se entra a la app.
+        // Si Firebase no pudo iniciarse en este teléfono, no hay forma de pedirla y se omite.
+        final sinSesion = nube != null && !nube.modoLocal && !(nube.conSesion && nube.resuelto);
         if (s.usuario == null) {
-          _nuevo = true;
           _desbloqueado = true; // recién registrado: no se le pide el bloqueo en esta sesión
-          return const RegistroScreen();
-        }
-        if (!sec.tieneTelefono && !_omitido) {
-          return VerificarTelefonoScreen(
-            seguridad: sec,
-            titulo: 'Registra tu número',
-            subtitulo: 'Lo usamos para proteger tu cuenta y para recuperar el acceso con un código que te llega por mensaje de texto o por correo.',
-            pedirCorreo: true,
-            onVerificado: (n, c) => sec.guardarTelefono(n, correo: c),
-            onOmitir: _nuevo ? null : () => setState(() => _omitido = true),
-          );
+          return sinSesion ? const InicioGoogleScreen() : const RegistroScreen();
         }
         // Sin bloqueo: se considera desbloqueado, así al activar un patrón o contraseña desde Perfil
         // la app no se bloquea de golpe y sigue en la pantalla donde estabas.
         if (!sec.tieneBloqueo) _desbloqueado = true;
-        if (sec.tieneTelefono && !sec.inicialHecho) return EleccionInicialScreen(seguridad: sec);
+        // Primero el bloqueo y después Google: así nadie puede vincular su propia cuenta a un teléfono bloqueado.
         if (sec.tieneBloqueo && !_desbloqueado) {
           return BloqueoScreen(seguridad: sec, onDesbloqueado: () => setState(() => _desbloqueado = true));
         }
+        if (sinSesion) return const InicioGoogleScreen();
+        final cuentaNube = nube?.cuenta;
+        if (cuentaNube != null && !sec.tieneCuenta) {
+          // Sesión iniciada en una versión anterior: se vincula la cuenta para poder recuperar el acceso.
+          WidgetsBinding.instance.addPostFrameCallback((_) => sec.vincularCuenta(cuentaNube.correo).catchError((_) {}));
+        }
+        if (!sec.inicialHecho) return EleccionInicialScreen(seguridad: sec);
         return const MainShell();
       },
     );

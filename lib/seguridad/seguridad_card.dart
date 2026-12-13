@@ -24,61 +24,18 @@ class _SeguridadCardState extends State<SeguridadCard> {
         seguridad: s,
         atras: true,
         titulo: s.tieneTelefono ? 'Cambiar mi número' : 'Verifica tu número',
-        pedirCorreo: !s.tieneCorreo,
-        onVerificado: (n, c) async {
-          await s.guardarTelefono(n, correo: c);
+        subtitulo: 'Te enviaremos un código de 6 dígitos por SMS o WhatsApp. Es opcional: sirve para recuperar el acceso también por el celular.',
+        onVerificado: (n) async {
+          await s.guardarTelefono(n);
           if (ctx.mounted) Navigator.of(ctx).pop();
         },
       ),
     ));
   }
 
-  Future<void> _editarCorreo(Seguridad s) async {
-    final ctrl = TextEditingController(text: s.correo);
-    String? error;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSt) => AlertDialog(
-          title: const Text('Mi correo'),
-          content: TextField(
-            controller: ctrl,
-            autofocus: true,
-            keyboardType: TextInputType.emailAddress,
-            autocorrect: false,
-            decoration: InputDecoration(labelText: 'Correo electrónico', errorText: error),
-          ),
-          actions: [
-            if (s.tieneCorreo)
-              TextButton(
-                onPressed: () async {
-                  await s.guardarCorreo(null);
-                  if (ctx.mounted) Navigator.pop(ctx, true);
-                },
-                child: const Text('Quitar'),
-              ),
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-            FilledButton(
-              onPressed: () async {
-                try {
-                  await s.guardarCorreo(ctrl.text);
-                  if (ctx.mounted) Navigator.pop(ctx, true);
-                } on SeguridadError catch (e) {
-                  setSt(() => error = e.mensaje);
-                }
-              },
-              child: const Text('Guardar'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (ok == true && mounted) _aviso(s.tieneCorreo ? 'Correo guardado' : 'Correo quitado');
-  }
-
   Future<void> _poner(Seguridad s, Bloqueo tipo) async {
-    if (!s.tieneTelefono) {
-      _aviso('Primero verifica tu número de celular: se usa para recuperar el acceso.');
+    if (!s.tieneRecuperacion) {
+      _aviso('Primero inicia sesión con Google o verifica tu número: se usa para recuperar el acceso.');
       return;
     }
     final ok = await configurarBloqueo(context, s, tipo);
@@ -126,15 +83,14 @@ class _SeguridadCardState extends State<SeguridadCard> {
           child: Column(children: [
             ListTile(
               leading: Icon(Icons.phone_android, color: p.acento),
-              title: Text(s.tieneTelefono ? 'Mi número: ${s.telefonoOculto}' : 'Número sin verificar'),
-              subtitle: Text(s.tieneTelefono ? 'Verificado por mensaje de texto' : 'Verifícalo para poder recuperar el acceso'),
-              trailing: TextButton(onPressed: () => _cambiarNumero(s), child: Text(s.tieneTelefono ? 'Cambiar' : 'Verificar')),
+              title: Text(s.tieneTelefono ? 'Mi número: ${s.telefonoOculto}' : 'Número (opcional)'),
+              subtitle: Text(s.tieneTelefono ? 'Verificado: también recuperas el acceso con un código' : 'Agrégalo para recuperar el acceso con un código por SMS o WhatsApp'),
+              trailing: TextButton(onPressed: () => _cambiarNumero(s), child: Text(s.tieneTelefono ? 'Cambiar' : 'Agregar')),
             ),
             ListTile(
-              leading: Icon(Icons.alternate_email, color: p.acento),
-              title: Text(s.tieneCorreo ? 'Mi correo: ${s.correoOculto}' : 'Sin correo'),
-              subtitle: const Text('Opcional: también podrás recibir el código por correo'),
-              trailing: TextButton(onPressed: () => _editarCorreo(s), child: Text(s.tieneCorreo ? 'Cambiar' : 'Agregar')),
+              leading: Icon(Icons.verified_user_outlined, color: p.acento),
+              title: Text(s.tieneCuenta ? 'Cuenta de Google: ${s.cuentaCorreoOculto}' : 'Sin cuenta de Google'),
+              subtitle: const Text('Con ella recuperas el acceso si olvidas tu patrón o contraseña'),
             ),
             Divider(height: 1, color: p.borde),
             ListTile(

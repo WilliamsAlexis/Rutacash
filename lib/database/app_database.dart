@@ -370,11 +370,11 @@ class AppDatabase {
     return r.isEmpty ? null : Carrera.fromMap(r.first);
   }
 
-  /// Corrige una carrera de la cuenta de un cliente: monto y si ya pagó (con qué medio).
-  /// Al marcarla pagada, suma a los ingresos del día al que pertenece.
+  /// Corrige una carrera PENDIENTE de la cuenta de un cliente: monto y si ya pagó (con qué medio).
+  /// Al marcarla pagada, suma a los ingresos del día al que pertenece. Las ya pagadas no se pueden corregir.
   Future<void> corregirCarreraCuenta(int id, double monto, {required bool pagada, String? medio, DetallesCarrera? detalles}) async {
     if (monto <= 0) throw ArgumentError('Monto inválido');
-    await _exigirCarreraDeHoy(id);
+    await _exigirPendiente(id);
     final actual = await _db.query('carreras', columns: ['medio_pago', 'de_adelanto', 'pagada'], where: 'id = ?', whereArgs: [id]);
     final eraAdelanto = actual.isNotEmpty && actual.first['de_adelanto'] == 1 && actual.first['pagada'] == 1;
     final String m;
@@ -409,18 +409,22 @@ class AppDatabase {
     await _db.delete('carreras', where: 'id = ?', whereArgs: [id]);
   }
 
-  /// Quita una carrera pagada del estado de cuenta del cliente SIN borrarla de los movimientos ni del historial
-  /// (los ingresos no cambian). Las pendientes de cobro y las descontadas del adelanto no se pueden quitar una por una.
-  Future<void> quitarCarreraDeCuenta(int id) async {
-    final r = await _db.query('carreras', columns: ['pagada', 'de_adelanto'], where: 'id = ?', whereArgs: [id]);
-    if (r.isEmpty) return;
-    if (r.first['pagada'] != 1) {
-      throw StateError('Esta carrera está pendiente de cobro. Cóbrala primero para poder quitarla de la cuenta.');
+  /// Elimina una carrera de la cuenta de un cliente que AÚN NO SE COBRÓ (de cualquier día): desaparece también de los
+  /// movimientos del día. Como no era ingreso, los ingresos no cambian. Las pagadas no se pueden borrar una por una.
+  Future<void> eliminarCarreraPendiente(int id) async {
+    await _exigirPendiente(id);
+    await _db.delete('carreras', where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Solo las carreras de cliente sin cobrar se pueden corregir o eliminar una por una.
+  /// Las pagadas ya son ingresos registrados: solo se pueden quitar de la cuenta con "Limpiar cuenta".
+  Future<void> _exigirPendiente(int id) async {
+    final r = await _db.query('carreras', columns: ['pagada', 'cliente_id'], where: 'id = ?', whereArgs: [id]);
+    if (r.isEmpty) throw StateError('La carrera ya no existe.');
+    if (r.first['cliente_id'] == null || r.first['pagada'] == 1) {
+      throw StateError('Esta carrera ya está pagada y no se puede modificar ni borrar una por una, porque ya es un ingreso registrado. '
+          'Para reiniciar la cuenta usa "Limpiar cuenta": los ingresos no cambian.');
     }
-    if (r.first['de_adelanto'] == 1) {
-      throw StateError('Esta carrera se descontó del adelanto. Para reiniciar la cuenta usa "Limpiar cuenta".');
-    }
-    await _db.update('carreras', {'en_cuenta': 0}, where: 'id = ?', whereArgs: [id]);
   }
 
   /// Las carreras de días anteriores no se pueden corregir ni borrar, para no alterar los ingresos de ese día.
@@ -514,7 +518,8 @@ class AppDatabase {
   // ───────────────────────── Respaldo ─────────────────────────
 
   /// Exporta todo a un JSON (texto) para guardarlo en un archivo.
-  Future<String> exportarJson() async {
+  /// [extras]: datos que no están en SQLite (tema, foto) y que también deben viajar en el respaldo.
+  Future<String> exportarJson({Map<String, Object?>? extras}) async {
     final data = {
       'formato': formatoRespaldo,
       'exportado': LimaTime.ahoraTexto(),
@@ -525,6 +530,7 @@ class AppDatabase {
       'carreras': await _db.query('carreras'),
       'gastos': await _db.query('gastos'),
       'ajustes': await _db.query('ajustes'),
+      if (extras != null && extras.isNotEmpty) 'extras': extras,
     };
     return const JsonEncoder.withIndent('  ').convert(data);
   }

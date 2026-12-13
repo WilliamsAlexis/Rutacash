@@ -28,7 +28,7 @@ class RegistroScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                'Controla tus carreras y gastos de cada día. Todo se guarda solo en tu celular.',
+                'Controla tus carreras y gastos de cada día. Tus datos se guardan en tu celular y se respaldan en tu cuenta de Google.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: p.textoSuave),
               ),

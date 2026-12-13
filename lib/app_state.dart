@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -7,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'database/app_database.dart';
+import 'nube/respaldo_nube.dart';
 import 'seguridad/seguridad.dart';
 import 'models/models.dart';
 import 'theme/app_themes.dart';
@@ -15,14 +17,19 @@ import 'utils/lima_time.dart';
 
 /// Estado global de la app: usuario, turno de hoy y tema. Todo viene de SQLite.
 class AppState extends ChangeNotifier with WidgetsBindingObserver {
-  AppState(this.db, this.theme, this.seguridad) {
+  AppState(this.db, this.theme, this.seguridad, {this.nube}) {
     // Al cambiar el tema, se redibuja toda la app al instante.
     theme.addListener(notifyListeners);
+    nube?.extras = _extrasNube;
+    nube?.aplicarExtras = _aplicarExtras;
   }
 
   final AppDatabase db;
   final ThemeController theme;
   final Seguridad seguridad;
+
+  /// Respaldo en la nube (Google + Firebase). Es null si Firebase no se pudo iniciar: la app sigue sin nube.
+  final RespaldoNube? nube;
 
   Usuario? usuario;
   Turno? turnoHoy;
@@ -82,6 +89,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     await _cargarFoto();
     await refrescar();
     _evaluarCumple();
+    nube?.vigilar(db); // sin esperar: sube lo pendiente cuando hay conexión y vigila los cambios
     // Detecta el cambio de fecha (medianoche) mientras la app está abierta.
     WidgetsBinding.instance.addObserver(this);
     _timer = Timer.periodic(const Duration(seconds: 30), (_) => _revisarCambioDeDia());
@@ -90,14 +98,24 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void dispose() {
     theme.removeListener(notifyListeners);
+    nube?.detener();
     _timer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
+  /// Cada cambio en los datos (alta, edición o borrado) avisa a la nube para subirlo poco después.
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+    nube?.alCambiarDatos();
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) _revisarCambioDeDia();
+    // Al salir de la app se sube una copia si algo cambió (solo con sesión y respaldo automático).
+    if (state == AppLifecycleState.paused) nube?.respaldoAutomatico(db);
   }
 
   Future<void> _revisarCambioDeDia() async {
@@ -107,11 +125,6 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   void _evaluarCumple() {
     final u = usuario;
     mostrarCumple = u != null && LimaTime.esCumpleanios(u.fechaNacimiento);
-  }
-
-  void cerrarCumple() {
-    mostrarCumple = false;
-    notifyListeners();
   }
 
   /// Recarga turno y resumen de hoy desde la base de datos.
@@ -220,6 +233,18 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> restaurar(String json) async {
     await db.importarJson(json);
+    await recargarDatos();
+  }
+
+  /// Restaura desde la nube y recarga la app con esos datos.
+  Future<MetaRespaldo> restaurarDeNube() async {
+    final meta = await nube!.restaurar(db);
+    await recargarDatos();
+    return meta;
+  }
+
+  /// Vuelve a leer todo de la base (tras importar un respaldo).
+  Future<void> recargarDatos() async {
     usuario = await db.obtenerUsuario();
     if (usuario != null && !theme.tieneTema) await theme.elegir(temaSugerido(usuario!.sexo));
     await _cargarFoto();
@@ -234,11 +259,45 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     await refrescar();
   }
 
-  Future<void> borrarTodo() async {
+  /// Tema y foto de perfil: no están en SQLite pero también se respaldan y se sincronizan.
+  Future<Map<String, Object?>> _extrasNube() async {
+    final f = fotoPerfil;
+    String? foto;
+    try {
+      if (f != null && await f.exists()) foto = base64.encode(await f.readAsBytes());
+    } catch (_) {}
+    return {
+      if (theme.tieneTema) 'tema': theme.idColor,
+      'modo_claro': theme.modoClaro,
+      if (foto != null) 'foto': foto,
+    };
+  }
+
+  Future<void> _aplicarExtras(Map<String, dynamic> m) async {
+    final t = m['tema'];
+    if (t is String) await theme.elegir(t);
+    final c = m['modo_claro'];
+    if (c is bool) await theme.elegirModo(c);
+    final f = m['foto'];
+    if (f is String && f.isNotEmpty) {
+      try {
+        await guardarFoto(base64.decode(f));
+      } catch (_) {}
+    }
+  }
+
+  /// Borra todo de este teléfono. Con [borrarNube] también elimina la copia de la nube (si hay sesión);
+  /// eso se hace primero: si falla (sin internet), no se borra nada y el error llega a quien llamó.
+  Future<void> borrarTodo({bool borrarNube = false}) async {
+    if (borrarNube && nube != null && nube!.conSesion) await nube!.borrarNube();
     await _borrarArchivoFoto();
     await db.borrarTodo();
     await theme.borrar();
     await seguridad.borrarTodo();
+    try {
+      await nube?.cerrarSesion(); // vuelve a la pantalla de inicio de sesión
+    } catch (_) {}
+    await nube?.borrarLocal();
     usuario = null;
     turnoHoy = null;
     resumenHoy = null;

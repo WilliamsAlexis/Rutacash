@@ -94,16 +94,18 @@ void main() {
     expect(c.saldo, 7);
   });
 
-  test('corregir carrera de cuenta: marcarla pagada la suma a ingresos', () async {
+  test('corregir carrera de cuenta: marcarla pagada la suma a ingresos; ya pagada no se puede modificar', () async {
     final id = await db.crearCliente('Lalo');
     final t = await db.aperturarHoy();
     await db.agregarCarrera(t.id, 5, 'Efectivo', id, false);
     final carrera = (await db.movimientosCliente(id)).first;
     expect(carrera.pagada, false);
+    await db.corregirCarreraCuenta(carrera.id, 6, pagada: false); // pendiente: se puede corregir
+    expect((await db.resumenTurno(t)).ingresos, 0);
     await db.corregirCarreraCuenta(carrera.id, 8, pagada: true, medio: 'Efectivo');
     expect((await db.resumenTurno(t)).ingresos, 8);
-    await db.corregirCarreraCuenta(carrera.id, 8, pagada: false);
-    expect((await db.resumenTurno(t)).ingresos, 0);
+    await expectLater(() => db.corregirCarreraCuenta(carrera.id, 8, pagada: false), throwsStateError); // ya es ingreso
+    expect((await db.resumenTurno(t)).ingresos, 8);
   });
 
   test('búsqueda por nombre o teléfono', () async {
@@ -229,48 +231,60 @@ void main() {
     expect(c.deAdelanto, true);
   });
 
-  test('corregir una carrera de adelanto sin cambiar el medio conserva que salió del adelanto', () async {
+  test('una carrera descontada del adelanto ya está pagada: no se corrige', () async {
     final id = await db.crearCliente('Corr');
     await db.agregarPagoCliente(id, 20, 'Yape', null);
     final t = await db.aperturarHoy();
     await db.agregarCarrera(t.id, 5, 'Efectivo', id, false);
     final m = (await db.movimientosCliente(id)).firstWhere((x) => !x.esPago);
-    await db.corregirCarreraCuenta(m.id, 6, pagada: true, medio: m.medio);
-    expect((await db.clientePorId(id))!.usado, 6);
-    await db.corregirCarreraCuenta(m.id, 6, pagada: true, medio: 'Efectivo'); // cambió el medio: ya no es del adelanto
-    expect((await db.clientePorId(id))!.usado, 0);
+    await expectLater(() => db.corregirCarreraCuenta(m.id, 6, pagada: true, medio: m.medio), throwsStateError);
+    expect((await db.clientePorId(id))!.usado, 5);
   });
 
-  test('quitar una carrera pagada de la cuenta no la borra de los movimientos ni baja los ingresos', () async {
-    final id = await db.crearCliente('Madel');
+  test('una carrera sin cobrar se elimina de la cuenta y de los movimientos del inicio, sin tocar los ingresos', () async {
+    final id = await db.crearCliente('Maria');
     final t = await db.aperturarHoy();
-    await db.agregarCarrera(t.id, 4, 'Plin', id, true);
-    await db.agregarCarrera(t.id, 4, 'Plin', id, true);
+    await db.agregarCarrera(t.id, 6, 'Efectivo', id, false);
+    await db.agregarCarrera(t.id, 6, 'Efectivo', id, false); // repetida por error
+    await db.agregarCarrera(t.id, 3, 'Yape'); // carrera normal del día
+    final repetida = (await db.movimientosCliente(id)).first;
+    expect((await db.resumenTurno(t)).carreras.length, 3);
+    await db.eliminarCarreraPendiente(repetida.id);
+    expect((await db.movimientosCliente(id)).length, 1);
+    final r = await db.resumenTurno(t);
+    expect(r.carreras.length, 2); // desapareció también de los movimientos principales
+    expect(r.ingresos, 3); // los pendientes nunca fueron ingreso
+    expect((await db.clientePorId(id))!.pendiente, 6);
+  });
+
+  test('una carrera sin cobrar de un día anterior también se puede eliminar', () async {
+    final id = await db.crearCliente('Dias');
+    final t = await db.aperturarHoy();
+    final carrera = await db.agregarCarrera(t.id, 5, 'Efectivo', id, false);
+    ahoraUtc = ahoraUtc.add(const Duration(days: 3));
+    await db.eliminarCarreraPendiente(carrera);
+    expect((await db.resumenTurno(t)).carreras, isEmpty);
+  });
+
+  test('las carreras pagadas no se borran una por una; "Limpiar cuenta" las saca de la cuenta sin tocar los ingresos', () async {
+    final id = await db.crearCliente('Madel');
+    await db.agregarPagoCliente(id, 5, 'Yape', null);
+    final t = await db.aperturarHoy();
+    await db.agregarCarrera(t.id, 4, 'Plin', id, true); // pagada
+    await db.agregarCarrera(t.id, 5, 'Efectivo', id, false); // del adelanto
     final antes = (await db.resumenTurno(t)).ingresos;
-    for (final m in await db.movimientosCliente(id)) {
-      await db.quitarCarreraDeCuenta(m.id);
+    for (final m in (await db.movimientosCliente(id)).where((x) => !x.esPago)) {
+      await expectLater(() => db.eliminarCarreraPendiente(m.id), throwsStateError);
+      await expectLater(() => db.corregirCarreraCuenta(m.id, 9, pagada: true, medio: 'Yape'), throwsStateError);
     }
+    await db.limpiarCuentaCliente(id);
     expect(await db.movimientosCliente(id), isEmpty);
-    expect((await db.clientePorId(id))!.carreras, 0);
     final r = await db.resumenTurno(t);
     expect(r.carreras.length, 2);
     expect(r.ingresos, antes);
   });
 
-  test('no se puede quitar de la cuenta una carrera pendiente ni una descontada del adelanto', () async {
-    final a = await db.crearCliente('Pend');
-    final b = await db.crearCliente('Adel');
-    await db.agregarPagoCliente(b, 20, 'Yape', null);
-    final t = await db.aperturarHoy();
-    await db.agregarCarrera(t.id, 5, 'Efectivo', a, false); // pendiente
-    await db.agregarCarrera(t.id, 5, 'Efectivo', b, false); // del adelanto
-    final pend = (await db.movimientosCliente(a)).single;
-    final adel = (await db.movimientosCliente(b)).firstWhere((m) => !m.esPago);
-    await expectLater(() => db.quitarCarreraDeCuenta(pend.id), throwsStateError);
-    await expectLater(() => db.quitarCarreraDeCuenta(adel.id), throwsStateError);
-  });
-
-  test('las carreras de días anteriores no se pueden corregir ni eliminar', () async {
+  test('las carreras pagadas de días anteriores no se pueden corregir ni eliminar', () async {
     final id = await db.crearCliente('Ayer');
     final t = await db.aperturarHoy();
     final carrera = await db.agregarCarrera(t.id, 5, 'Efectivo', id, true);
@@ -278,9 +292,7 @@ void main() {
     await expectLater(() => db.corregirCarrera(carrera, 9), throwsStateError);
     await expectLater(() => db.corregirCarreraCuenta(carrera, 9, pagada: true, medio: 'Yape'), throwsStateError);
     await expectLater(() => db.eliminarCarrera(carrera), throwsStateError);
-    expect((await db.resumenTurno(t)).ingresos, 5);
-    // Quitarla de la cuenta sí se puede: no altera los ingresos.
-    await db.quitarCarreraDeCuenta(carrera);
+    await expectLater(() => db.eliminarCarreraPendiente(carrera), throwsStateError);
     expect((await db.resumenTurno(t)).ingresos, 5);
   });
 

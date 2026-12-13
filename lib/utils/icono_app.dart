@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 
-/// Un ícono alternativo de la app (vista previa en assets/icons/<id>.png).
+/// Un ícono alternativo de la app (vista previa en `assets/icons/<id>.png`).
 class IconoApp {
   const IconoApp(this.id, this.nombre);
   final String id;

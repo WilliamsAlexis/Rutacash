@@ -147,7 +147,9 @@ class _ClientesScreenState extends State<ClientesScreen> {
                       mensaje: 'Se eliminarán TODOS tus clientes con sus adelantos y estados de cuenta. '
                           'Las carreras NO se borran de los movimientos del día, así tus ingresos no cambian.',
                       aceptar: 'Continuar',
-                      peligro: true);
+                      peligro: true,
+                      estado: s,
+                      total: true);
                   if (!a || !context.mounted) return;
                   final b = await confirmar(context,
                       titulo: '¿Seguro?',
@@ -208,7 +210,6 @@ class _DetalleClienteScreenState extends State<DetalleClienteScreen> {
 
   void _aviso(String t) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
 
-  bool _esDeHoy(MovimientoCuenta m) => m.fechaHora.startsWith(LimaTime.hoy());
 
   Future<void> _seguro(Future<void> Function() f) async {
     try {
@@ -243,10 +244,6 @@ class _DetalleClienteScreenState extends State<DetalleClienteScreen> {
   }
 
   Future<void> _corregir(AppState s, MovimientoCuenta m) async {
-    if (!_esDeHoy(m)) {
-      _aviso('Esta carrera es de un día anterior y ya no se puede modificar, para no alterar los ingresos.');
-      return;
-    }
     final r = await corregirCarreraCuenta(context, m);
     if (r == null) return;
     await _seguro(() async {
@@ -256,22 +253,25 @@ class _DetalleClienteScreenState extends State<DetalleClienteScreen> {
     });
   }
 
-  /// Un adelanto se elimina; una carrera solo se QUITA de la cuenta (sigue en los movimientos y el historial).
+  /// Un adelanto se elimina. Una carrera solo se elimina mientras NO esté cobrada (desaparece también de los movimientos
+  /// del inicio, sin afectar los ingresos). Las pagadas ya son ingresos: solo se limpian con "Limpiar cuenta".
   Future<void> _eliminar(AppState s, MovimientoCuenta m) async {
     final ok = await confirmar(context,
-        titulo: m.esPago ? 'Eliminar adelanto' : 'Quitar de la cuenta',
+        titulo: m.esPago ? 'Eliminar adelanto' : 'Eliminar carrera',
         mensaje: m.esPago
             ? '¿Eliminar el adelanto de ${soles(m.monto)}? El saldo del cliente cambiará.'
-            : '¿Quitar la carrera de ${soles(m.monto)} de la cuenta de este cliente? Seguirá en los movimientos y en el historial: tus ingresos no cambian.',
-        aceptar: m.esPago ? 'Eliminar' : 'Quitar de la cuenta',
-        peligro: m.esPago);
+            : '¿Eliminar la carrera de ${soles(m.monto)} que aún no se cobró? Se borrará de la cuenta del cliente y también de los movimientos del inicio. Tus ingresos no cambian porque todavía no contaba como ingreso.',
+        aceptar: 'Eliminar',
+        peligro: true,
+        estado: s);
     if (!ok) return;
     await _seguro(() async {
       if (m.esPago) {
         await s.db.eliminarPagoCliente(m.id);
       } else {
-        await s.db.quitarCarreraDeCuenta(m.id);
+        await s.db.eliminarCarreraPendiente(m.id);
       }
+      await s.refrescar(); // los movimientos del inicio cambian
       await s.cambioClientes();
     });
   }
@@ -329,7 +329,9 @@ class _DetalleClienteScreenState extends State<DetalleClienteScreen> {
         mensaje: 'Se borrará el estado de cuenta de ${c.cliente.nombre} (adelantos y carreras) para empezar desde cero. '
             'Las carreras NO se borran de los movimientos del día, así tus ingresos no cambian.',
         aceptar: 'Sí, limpiar cuenta',
-        peligro: true);
+        peligro: true,
+        estado: s,
+        total: true);
     if (!ok) return;
     await _seguro(() async {
       await s.db.limpiarCuentaCliente(c.cliente.id);
@@ -378,7 +380,9 @@ class _DetalleClienteScreenState extends State<DetalleClienteScreen> {
                         titulo: 'Eliminar cliente',
                         mensaje: 'Se eliminará a ${c.cliente.nombre} con todas sus carreras y adelantos. ¿Continuar?',
                         aceptar: 'Eliminar',
-                        peligro: true);
+                        peligro: true,
+                        estado: s,
+                        total: true);
                     if (!ok || !context.mounted) return;
                     await s.db.eliminarCliente(c.cliente.id);
                     await s.cambioClientes();
@@ -458,7 +462,13 @@ class _DetalleClienteScreenState extends State<DetalleClienteScreen> {
                   ),
                   if (movs.isEmpty)
                     Padding(padding: const EdgeInsets.all(10), child: Text('Sin movimientos todavía.', style: TextStyle(color: p.textoSuave))),
-                  for (final m in movs) _FilaMovimiento(m: m, editable: m.esPago || _esDeHoy(m), onCorregir: () => _corregir(s, m), onEliminar: () => _eliminar(s, m), onCompartir: () => compartirComprobante(context, m.id)),
+                  if (movs.any((m) => !m.esPago && m.pagada))
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+                      child: Text('Las carreras pagadas ya son ingresos: no se editan ni se borran una por una. Para reiniciar la cuenta usa "Limpiar cuenta". Las pendientes sí se pueden corregir o eliminar.',
+                          style: TextStyle(color: p.textoSuave, fontSize: 12)),
+                    ),
+                  for (final m in movs) _FilaMovimiento(m: m, onCorregir: () => _corregir(s, m), onEliminar: () => _eliminar(s, m), onCompartir: () => compartirComprobante(context, m.id)),
                 ]),
               ),
 const SizedBox(height: 14),              NeonButton(                label: 'Limpiar cuenta',                icon: Icons.cleaning_services,                outlined: true,                color: p.egreso,                height: 52,                fontSize: 18,                onPressed: () => _limpiarCuenta(s, c),              ),
@@ -471,11 +481,9 @@ const SizedBox(height: 14),              NeonButton(                label: 'Limp
 }
 
 class _FilaMovimiento extends StatelessWidget {
-  const _FilaMovimiento({required this.m, required this.editable, required this.onCorregir, required this.onEliminar, required this.onCompartir});
+  const _FilaMovimiento({required this.m, required this.onCorregir, required this.onEliminar, required this.onCompartir});
   final VoidCallback onCompartir;
 
-  /// false: carrera de un día anterior (no se puede corregir para no alterar los ingresos).
-  final bool editable;
   final MovimientoCuenta m;
   final VoidCallback onCorregir;
   final VoidCallback onEliminar;
@@ -516,8 +524,9 @@ class _FilaMovimiento extends StatelessWidget {
           },
           itemBuilder: (_) => [
             if (!m.esPago) const PopupMenuItem(value: 's', child: Text('Compartir comprobante')),
-            if (!m.esPago && editable) const PopupMenuItem(value: 'c', child: Text('Corregir')),
-            PopupMenuItem(value: 'x', child: Text(m.esPago ? 'Eliminar adelanto' : 'Quitar de la cuenta')),
+            // Solo las carreras sin cobrar se corrigen o eliminan una por una; las pagadas ya son ingresos.
+            if (!m.esPago && !m.pagada) const PopupMenuItem(value: 'c', child: Text('Corregir')),
+            if (m.esPago || !m.pagada) PopupMenuItem(value: 'x', child: Text(m.esPago ? 'Eliminar adelanto' : 'Eliminar carrera')),
           ],
         ),
       ]),

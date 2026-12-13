@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
+import '../nube/respaldo_nube.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/glass_card.dart';
 import 'patron_pad.dart';
@@ -54,39 +55,29 @@ String _mmss(Duration d) {
   return '${(s ~/ 60).toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}';
 }
 
-// ───────────────────────── Verificar número con código por SMS ─────────────────────────
+// ───────────────────────── Verificar número con código por SMS o WhatsApp ─────────────────────────
 
-/// Pide el número (o usa [numeroFijo]), envía el código por SMS (vale 15 minutos) y lo comprueba.
+/// Pide el número (o usa [numeroFijo]), envía el código por SMS o WhatsApp (vale 15 minutos) y lo comprueba.
 class VerificarTelefonoScreen extends StatefulWidget {
   const VerificarTelefonoScreen({
     super.key,
     required this.seguridad,
     required this.onVerificado,
     this.numeroFijo,
-    this.correoFijo,
-    this.pedirCorreo = false,
     this.titulo = 'Verifica tu número',
-    this.subtitulo = 'Te enviaremos un código de 6 dígitos por mensaje de texto o por correo.',
-    this.onOmitir,
+    this.subtitulo = 'Te enviaremos un código de 6 dígitos por mensaje de texto o por WhatsApp.',
     this.atras = false,
   });
 
   final Seguridad seguridad;
 
-  /// Se llama con el número (formato +51XXXXXXXXX) y el correo (si lo escribió) tras verificar el código.
-  final Future<void> Function(String numero, String? correo) onVerificado;
+  /// Se llama con el número (formato +51XXXXXXXXX) tras verificar el código.
+  final Future<void> Function(String numero) onVerificado;
 
   /// Recuperación: el número ya registrado (no se puede cambiar).
   final String? numeroFijo;
-
-  /// Recuperación: el correo ya registrado, si hay uno (permite recibir el código por correo).
-  final String? correoFijo;
-
-  /// Registro: muestra un campo opcional de correo.
-  final bool pedirCorreo;
   final String titulo;
   final String subtitulo;
-  final VoidCallback? onOmitir;
   final bool atras;
 
   @override
@@ -95,7 +86,6 @@ class VerificarTelefonoScreen extends StatefulWidget {
 
 class _VerificarTelefonoState extends State<VerificarTelefonoScreen> {
   final _numero = TextEditingController();
-  final _correo = TextEditingController();
   final _codigo = TextEditingController();
   Timer? _reloj;
   bool _enCodigo = false;
@@ -118,27 +108,14 @@ class _VerificarTelefonoState extends State<VerificarTelefonoScreen> {
   void dispose() {
     _reloj?.cancel();
     _numero.dispose();
-    _correo.dispose();
     _codigo.dispose();
     super.dispose();
   }
 
-  String? get _correoDestino => _fijo ? widget.correoFijo : (_correo.text.trim().isEmpty ? null : _correo.text.trim());
-
   Future<void> _enviar(CanalCodigo canal) async {
-    final porCorreo = canal == CanalCodigo.correo;
     final tel = Seguridad.normalizarTelefono(widget.numeroFijo ?? _numero.text);
     if (tel == null) {
       setState(() => _error = 'Escribe un número de celular válido de 9 dígitos (ej. 987654321).');
-      return;
-    }
-    final mail = _correoDestino;
-    if (porCorreo && (mail == null || !Seguridad.validarCorreo(mail))) {
-      setState(() => _error = 'Escribe un correo válido para recibir el código.');
-      return;
-    }
-    if (!porCorreo && mail != null && !_fijo && !Seguridad.validarCorreo(mail)) {
-      setState(() => _error = 'El correo no es válido. Corrígelo o déjalo vacío.');
       return;
     }
     setState(() {
@@ -147,11 +124,11 @@ class _VerificarTelefonoState extends State<VerificarTelefonoScreen> {
       _aviso = null;
     });
     try {
-      final aviso = await _s.enviarCodigo(porCorreo ? mail! : tel, canal: canal);
+      final aviso = await _s.enviarCodigo(tel, canal: canal);
       if (!mounted) return;
       setState(() {
         _canal = canal;
-        _destino = porCorreo ? mail!.toLowerCase() : tel;
+        _destino = tel;
         _aviso = aviso;
         _enCodigo = true;
         _codigo.clear();
@@ -176,9 +153,7 @@ class _VerificarTelefonoState extends State<VerificarTelefonoScreen> {
     switch (r) {
       case ResultadoCodigo.correcto:
         try {
-          final tel = Seguridad.normalizarTelefono(widget.numeroFijo ?? _numero.text)!;
-          final mail = _correoDestino;
-          await widget.onVerificado(tel, mail != null && Seguridad.validarCorreo(mail) ? mail : null);
+          await widget.onVerificado(Seguridad.normalizarTelefono(widget.numeroFijo ?? _numero.text)!);
         } finally {
           if (mounted) setState(() => _ocupado = false);
         }
@@ -204,39 +179,27 @@ class _VerificarTelefonoState extends State<VerificarTelefonoScreen> {
     final vence = _s.codigoVenceEn;
     final restante = vence?.difference(DateTime.now()) ?? Duration.zero;
     final espera = _s.segundosParaReenviar;
-    final hayCorreo = _fijo ? widget.correoFijo != null : true;
     return _Marco(
       titulo: widget.titulo,
       subtitulo: _enCodigo
           ? switch (_canal) {
-              CanalCodigo.correo => 'Abrimos tu app de correo con el mensaje listo: toca Enviar, espera el correo en tu bandeja y escribe aquí el código.',
               CanalCodigo.whatsapp => 'Abrimos WhatsApp con el mensaje listo en tu propio chat: toca Enviar, vuelve a Rutacash y escribe aquí el código.',
               CanalCodigo.sms => 'Escribe el código que llegó por mensaje de texto a $_destino.',
             }
           : widget.subtitulo,
-      icono: _enCodigo && _canal == CanalCodigo.correo ? Icons.mark_email_unread_outlined : (_enCodigo && _canal == CanalCodigo.whatsapp ? Icons.chat : Icons.sms_outlined),
+      icono: _enCodigo && _canal == CanalCodigo.whatsapp ? Icons.chat : Icons.sms_outlined,
       atras: widget.atras,
       hijos: [
         if (!_enCodigo) ...[
           if (_fijo)
             GlassCard(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Icon(Icons.phone_android, color: p.acento),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text('Celular: ${_s.telefonoOculto}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
-                ]),
-                if (widget.correoFijo != null) ...[
-                  const SizedBox(height: 10),
-                  Row(children: [
-                    Icon(Icons.alternate_email, color: p.acento),
-                    const SizedBox(width: 12),
-                    Expanded(child: Text('Correo: ${_s.correoOculto}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
-                  ]),
-                ],
+              child: Row(children: [
+                Icon(Icons.phone_android, color: p.acento),
+                const SizedBox(width: 12),
+                Expanded(child: Text('Celular: ${_s.telefonoOculto}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
               ]),
             )
-          else ...[
+          else
             TextField(
               controller: _numero,
               autofocus: true,
@@ -245,20 +208,10 @@ class _VerificarTelefonoState extends State<VerificarTelefonoScreen> {
               style: const TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 28),
               decoration: const InputDecoration(prefixText: '+51  ', labelText: 'Número de celular', prefixIcon: Icon(Icons.phone_android)),
             ),
-            if (widget.pedirCorreo) ...[
-              const SizedBox(height: 12),
-              TextField(
-                controller: _correo,
-                keyboardType: TextInputType.emailAddress,
-                autocorrect: false,
-                decoration: const InputDecoration(labelText: 'Correo (opcional)', prefixIcon: Icon(Icons.alternate_email)),
-              ),
-            ],
-          ],
           const SizedBox(height: 8),
           Text(
             'Por SMS: sale desde tu chip y usa el saldo de SMS de tu línea (no los datos); Android te pedirá permiso. '
-            'Por WhatsApp o correo: se abre la app con el mensaje listo, usa tus datos y solo tocas Enviar. Rutacash no lee tus mensajes ni correos.',
+            'Por WhatsApp: se abre la app con el mensaje listo, usa tus datos y solo tocas Enviar. Rutacash no lee tus mensajes.',
             style: TextStyle(color: p.textoSuave, fontSize: 12),
           ),
         ] else ...[
@@ -296,25 +249,7 @@ class _VerificarTelefonoState extends State<VerificarTelefonoScreen> {
         else if (!_enCodigo) ...[
           NeonButton(label: 'Enviar código por SMS', icon: Icons.sms, height: 58, fontSize: 19, onPressed: () => _enviar(CanalCodigo.sms)),
           const SizedBox(height: 10),
-          NeonButton(
-            label: 'Enviar código por WhatsApp',
-            icon: Icons.chat,
-            outlined: true,
-            height: 52,
-            fontSize: 18,
-            onPressed: () => _enviar(CanalCodigo.whatsapp),
-          ),
-          if (hayCorreo) ...[
-            const SizedBox(height: 10),
-            NeonButton(
-              label: 'Enviar código por correo',
-              icon: Icons.mail_outline,
-              outlined: true,
-              height: 52,
-              fontSize: 18,
-              onPressed: () => _enviar(CanalCodigo.correo),
-            ),
-          ],
+          NeonButton(label: 'Enviar código por WhatsApp', icon: Icons.chat, outlined: true, height: 52, fontSize: 18, onPressed: () => _enviar(CanalCodigo.whatsapp)),
         ] else ...[
           NeonButton(label: 'Verificar', icon: Icons.check_circle_outline, height: 58, fontSize: 20, onPressed: _comprobar),
           const SizedBox(height: 10),
@@ -328,12 +263,8 @@ class _VerificarTelefonoState extends State<VerificarTelefonoScreen> {
               _error = null;
               _aviso = null;
             }),
-            child: Text(_fijo || hayCorreo ? 'Probar otro medio de envío' : 'Cambiar el número'),
+            child: Text(_fijo ? 'Probar otro medio de envío' : 'Cambiar el número o el medio'),
           ),
-        ],
-        if (widget.onOmitir != null && !_enCodigo) ...[
-          const SizedBox(height: 8),
-          TextButton(onPressed: _ocupado ? null : widget.onOmitir, child: const Text('Ahora no')),
         ],
       ],
     );
@@ -450,7 +381,7 @@ class _ConfigurarClaveState extends State<ConfigurarClaveScreen> {
     final p = paletaDe(context);
     return _Marco(
       titulo: 'Crea tu contraseña',
-      subtitulo: 'Mínimo 4 caracteres. Si la olvidas, podrás recuperarla con un código por mensaje de texto.',
+      subtitulo: 'Mínimo 4 caracteres. Si la olvidas, podrás recuperarla con tu cuenta de Google.',
       icono: Icons.password,
       atras: true,
       hijos: [
@@ -499,7 +430,7 @@ Future<bool> configurarBloqueo(BuildContext context, Seguridad s, Bloqueo tipo) 
 
 // ───────────────────────── Elección inicial ─────────────────────────
 
-/// Se muestra una sola vez, tras verificar el número: elegir cómo proteger la app.
+/// Se muestra una sola vez, tras iniciar sesión: elegir cómo proteger la app.
 class EleccionInicialScreen extends StatelessWidget {
   const EleccionInicialScreen({super.key, required this.seguridad});
   final Seguridad seguridad;
@@ -542,7 +473,7 @@ class EleccionInicialScreen extends StatelessWidget {
 
 // ───────────────────────── Pantalla de bloqueo ─────────────────────────
 
-/// Pide patrón o contraseña (o huella) para entrar. Tras 3 fallos ofrece recuperar con código por SMS.
+/// Pide patrón o contraseña (o huella) para entrar. Tras 3 fallos ofrece recuperar el acceso.
 class BloqueoScreen extends StatefulWidget {
   const BloqueoScreen({super.key, required this.seguridad, required this.onDesbloqueado});
   final Seguridad seguridad;
@@ -651,7 +582,7 @@ class _BloqueoState extends State<BloqueoScreen> {
                 ? TextButton.icon(onPressed: _huella, icon: const Icon(Icons.fingerprint), label: const Text('Usar huella'))
                 : Text('Huella desactivada por intentos fallidos: usa tu ${esPatron ? 'patrón' : 'contraseña'}.',
                     textAlign: TextAlign.center, style: TextStyle(color: p.textoSuave, fontSize: 12)),
-          TextButton(onPressed: _recuperar, child: Text('¿Olvidaste tu ${esPatron ? 'patrón' : 'contraseña'}? Recuperar con código por SMS')),
+          TextButton(onPressed: _recuperar, child: Text('¿Olvidaste tu ${esPatron ? 'patrón' : 'contraseña'}? Recuperar acceso')),
         ],
       ),
     );
@@ -660,29 +591,113 @@ class _BloqueoState extends State<BloqueoScreen> {
 
 // ───────────────────────── Recuperar acceso ─────────────────────────
 
-/// Envía un código por SMS al número registrado. Si es correcto, deja crear un patrón o una contraseña nuevos
-/// (o quitar el bloqueo). Devuelve true si se recuperó el acceso.
+/// Recupera el acceso como en las apps conocidas: se confirma que eres el dueño de la cuenta de Google registrada
+/// (o, si lo registraste, con un código al celular) y luego eliges un patrón o contraseña nuevos.
+/// Devuelve true si se recuperó el acceso.
 Future<bool> recuperarAcceso(BuildContext context, Seguridad s) async {
-  if (!s.tieneTelefono) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No hay un número registrado para recuperar el acceso.')));
+  if (!s.tieneRecuperacion) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No hay una cuenta ni un número registrados para recuperar el acceso.')));
     return false;
   }
   final nav = Navigator.of(context);
-  final verificado = await nav.push<bool>(MaterialPageRoute(
-    builder: (ctx) => VerificarTelefonoScreen(
-      seguridad: s,
-      numeroFijo: s.telefono,
-      correoFijo: s.correo,
-      titulo: 'Recuperar acceso',
-      subtitulo: 'Te enviaremos un código por mensaje de texto a tu número registrado' + (s.correo != null ? ' o a tu correo' : '') + '. Vale 15 minutos.',
-      atras: true,
-      onVerificado: (_, __) async => Navigator.of(ctx).pop(true),
-    ),
-  ));
+  final verificado = await nav.push<bool>(MaterialPageRoute(builder: (_) => RecuperarAccesoScreen(seguridad: s)));
   if (verificado != true || !context.mounted) return false;
   final listo = await nav.push<bool>(MaterialPageRoute(builder: (_) => NuevoAccesoScreen(seguridad: s)));
   if (listo == true) await s.reiniciarFallos();
   return listo == true;
+}
+
+/// Elegir cómo comprobar que eres tú: cuenta de Google o código al celular.
+class RecuperarAccesoScreen extends StatefulWidget {
+  const RecuperarAccesoScreen({super.key, required this.seguridad});
+  final Seguridad seguridad;
+  @override
+  State<RecuperarAccesoScreen> createState() => _RecuperarAccesoState();
+}
+
+class _RecuperarAccesoState extends State<RecuperarAccesoScreen> {
+  bool _ocupado = false;
+  String? _error;
+
+  Seguridad get _s => widget.seguridad;
+
+  Future<void> _conGoogle() async {
+    final nube = AppScope.of(context).nube;
+    if (nube == null) {
+      setState(() => _error = 'Google no está disponible en este teléfono.${_s.tieneTelefono ? ' Usa el código al celular.' : ''}');
+      return;
+    }
+    setState(() {
+      _ocupado = true;
+      _error = null;
+    });
+    try {
+      final igual = await nube.verificarCuenta(_s.cuentaCorreo!);
+      if (!mounted) return;
+      if (igual == true) {
+        Navigator.pop(context, true);
+        return;
+      }
+      if (igual == false) setState(() => _error = 'Esa no es la cuenta registrada (${_s.cuentaCorreoOculto}). Elige la correcta.');
+    } on NubeError catch (e) {
+      if (mounted) setState(() => _error = e.mensaje);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'No se pudo verificar con Google: $e');
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  Future<void> _conCelular() async {
+    final ok = await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (ctx) => VerificarTelefonoScreen(
+        seguridad: _s,
+        numeroFijo: _s.telefono,
+        titulo: 'Código a mi celular',
+        subtitulo: 'Te enviaremos un código de 6 dígitos a tu número registrado. Vale 15 minutos.',
+        atras: true,
+        onVerificado: (_) async => Navigator.of(ctx).pop(true),
+      ),
+    ));
+    if (ok == true && mounted) Navigator.pop(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = paletaDe(context);
+    return _Marco(
+      titulo: 'Recuperar acceso',
+      subtitulo: 'Primero comprobamos que eres tú. Después podrás crear un patrón o una contraseña nuevos.',
+      icono: Icons.lock_reset,
+      atras: true,
+      hijos: [
+        if (_s.tieneCuenta) ...[
+          NeonButton(label: _ocupado ? 'Verificando…' : 'Continuar con Google', icon: Icons.verified_user_outlined, height: 58, fontSize: 19, onPressed: _ocupado ? null : _conGoogle),
+          const SizedBox(height: 6),
+          Text('Elige tu cuenta ${_s.cuentaCorreoOculto}. Google confirma que el correo es tuyo, sin enviarte códigos.',
+              textAlign: TextAlign.center, style: TextStyle(color: p.textoSuave, fontSize: 12)),
+          const SizedBox(height: 18),
+        ],
+        if (_s.tieneTelefono) ...[
+          NeonButton(
+            label: 'Recibir un código en mi celular',
+            icon: Icons.sms_outlined,
+            outlined: _s.tieneCuenta,
+            height: 54,
+            fontSize: 18,
+            onPressed: _ocupado ? null : _conCelular,
+          ),
+          const SizedBox(height: 6),
+          Text('Por mensaje de texto o WhatsApp a ${_s.telefonoOculto}.', textAlign: TextAlign.center, style: TextStyle(color: p.textoSuave, fontSize: 12)),
+        ],
+        if (_error != null) ...[
+          const SizedBox(height: 14),
+          Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: p.egreso, fontWeight: FontWeight.w600)),
+        ],
+        if (_ocupado) ...[const SizedBox(height: 16), const Center(child: CircularProgressIndicator())],
+      ],
+    );
+  }
 }
 
 /// Tras verificar el código: crear un patrón nuevo, una contraseña nueva, o quitar el bloqueo.
@@ -696,7 +711,7 @@ class NuevoAccesoScreen extends StatelessWidget {
     return PopScope(
       canPop: false,
       child: _Marco(
-        titulo: 'Número verificado',
+        titulo: 'Identidad verificada',
         subtitulo: 'Elige cómo quieres entrar de ahora en adelante.',
         icono: Icons.verified_user_outlined,
         hijos: [

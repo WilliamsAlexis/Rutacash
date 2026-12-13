@@ -8,7 +8,6 @@ void main() {
   late List<({String numero, String texto})> enviados;
   var fallarEnvio = false;
   var sinConfirmar = false;
-  late List<({String correo, String texto})> correos;
   late List<({String numero, String texto})> whatsapps;
 
   Future<void> iniciar() async {
@@ -18,7 +17,6 @@ void main() {
     enviados = [];
     fallarEnvio = false;
     sinConfirmar = false;
-    correos = [];
     whatsapps = [];
     sec = Seguridad(prefs,
         reloj: () => ahora,
@@ -27,7 +25,6 @@ void main() {
           enviados.add((numero: n, texto: t));
           if (sinConfirmar) throw SmsSinConfirmacion('sin confirmación');
         },
-        enviadorCorreo: (c, a, t) async => correos.add((correo: c, texto: t)),
         enviadorWhatsapp: (n, t) async => whatsapps.add((numero: n, texto: t)));
   }
 
@@ -85,21 +82,6 @@ void main() {
     expect(await sec.verificarCodigo(nuevo), ResultadoCodigo.correcto);
   });
 
-  test('por correo: el código llega al correo y también vale 15 minutos', () async {
-    await sec.guardarCorreo('Juan.Perez@Gmail.com');
-    expect(sec.correo, 'juan.perez@gmail.com');
-    expect(sec.correoOculto, 'ju•••@gmail.com');
-    await sec.enviarCodigo(sec.correo!, canal: CanalCodigo.correo);
-    expect(correos.single.correo, 'juan.perez@gmail.com');
-    expect(enviados, isEmpty);
-    final c = RegExp(r'\d{6}').firstMatch(correos.single.texto)!.group(0)!;
-    expect(await sec.verificarCodigo(c), ResultadoCodigo.correcto);
-    await expectLater(() => sec.enviarCodigo('no-es-correo', canal: CanalCodigo.correo), throwsA(isA<SeguridadError>()));
-    await expectLater(() => sec.guardarCorreo('mal@'), throwsA(isA<SeguridadError>()));
-    await sec.guardarCorreo('');
-    expect(sec.tieneCorreo, false);
-  });
-
   test('por WhatsApp: el código se arma para el número y vale 15 minutos', () async {
     await sec.enviarCodigo('987654321', canal: CanalCodigo.whatsapp);
     expect(whatsapps.single.numero, '+51987654321');
@@ -117,11 +99,12 @@ void main() {
     expect(await sec.verificarCodigo(codigoEnviado()), ResultadoCodigo.correcto);
   });
 
-  test('si el SMS falla se puede pedir el código por correo sin esperar', () async {
+  test('si el SMS no llega se puede pedir el código por WhatsApp sin esperar los 60 s', () async {
     sinConfirmar = true;
     await sec.enviarCodigo('987654321');
-    await sec.enviarCodigo('yo@correo.com', canal: CanalCodigo.correo); // otro destino: sin espera de 60 s
-    expect(correos, hasLength(1));
+    await sec.enviarCodigo('987654321', canal: CanalCodigo.whatsapp); // otro canal: sin espera
+    expect(whatsapps, hasLength(1));
+    await expectLater(() => sec.enviarCodigo('987654321', canal: CanalCodigo.whatsapp), throwsA(isA<SeguridadError>())); // mismo canal: espera
   });
 
   test('si el SMS no se puede enviar no queda ningún código', () async {
@@ -179,4 +162,33 @@ void main() {
     expect(sec.tieneTelefono, false);
     expect(sec.bloqueo, Bloqueo.ninguno);
   });
+
+  test('sin número: la cuenta de Google basta para poner un bloqueo y recuperar el acceso', () async {
+    expect(sec.tieneRecuperacion, false);
+    await sec.vincularCuenta('Yo@Gmail.com');
+    expect(sec.cuentaCorreo, 'yo@gmail.com');
+    expect(sec.tieneTelefono, false);
+    expect(sec.tieneRecuperacion, true);
+    await sec.establecerClave('abcd'); // ya no exige el número
+    expect(sec.bloqueo, Bloqueo.clave);
+    expect(sec.cuentaCorreoOculto, 'yo•••@gmail.com');
+  });
+
+  test('con bloqueo activo no se puede vincular otra cuenta (evita saltarse el bloqueo)', () async {
+    await sec.vincularCuenta('yo@gmail.com');
+    await sec.establecerClave('abcd');
+    await expectLater(() => sec.vincularCuenta('intruso@gmail.com'), throwsA(isA<SeguridadError>()));
+    expect(sec.cuentaCorreo, 'yo@gmail.com');
+    await sec.vincularCuenta('yo@gmail.com'); // la misma cuenta sí
+    await sec.quitarBloqueo();
+    await sec.vincularCuenta('nueva@gmail.com'); // sin bloqueo se puede cambiar
+    expect(sec.cuentaCorreo, 'nueva@gmail.com');
+  });
+
+  test('borrar todo también desvincula la cuenta', () async {
+    await sec.vincularCuenta('yo@gmail.com');
+    await sec.borrarTodo();
+    expect(sec.tieneCuenta, false);
+  });
+
 }

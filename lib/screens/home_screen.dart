@@ -192,7 +192,8 @@ class HomeScreen extends StatelessWidget {
         titulo: 'Eliminar ${m.esIngreso ? 'carrera' : 'gasto'}',
         mensaje: '¿Eliminar ${soles(m.monto)} de las ${LimaTime.hhmm(m.fechaHora)}?',
         aceptar: 'Eliminar',
-        peligro: true);
+        peligro: true,
+        estado: s);
     if (!ok || !context.mounted) return;
     await _seguro(context, () => m.esIngreso ? s.eliminarCarrera(m.id) : s.eliminarGasto(m.id));
   }

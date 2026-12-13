@@ -80,21 +80,6 @@ class MainActivity : FlutterFragmentActivity() {
                     } catch (_: Exception) {}
                 }
                 if (abierto) result.success(true) else result.error("sin_whatsapp", "WhatsApp no instalado", null)
-            } else if (call.method == "correo") {
-                val correo = call.argument<String>("correo")
-                val asunto = call.argument<String>("asunto") ?: ""
-                val texto = call.argument<String>("texto") ?: ""
-                try {
-                    val i = Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:")).apply {
-                        putExtra(Intent.EXTRA_EMAIL, arrayOf(correo))
-                        putExtra(Intent.EXTRA_SUBJECT, asunto)
-                        putExtra(Intent.EXTRA_TEXT, texto)
-                    }
-                    startActivity(i)
-                    result.success(true)
-                } catch (e: Exception) {
-                    result.error("sin_correo", e.message, null)
-                }
             } else {
                 result.notImplemented()
             }

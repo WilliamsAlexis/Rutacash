@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../nube/aviso_nube.dart';
 import '../widgets/birthday_dialog.dart';
 import 'clientes_screen.dart';
 import 'historial_screen.dart';
@@ -15,6 +16,8 @@ class MainShell extends StatefulWidget {
 }
 
 class _MainShellState extends State<MainShell> {
+  /// La alerta del modo local sale en cada apertura de la app (no cada vez que se reconstruye esta pantalla).
+  static bool _alertaLocalMostrada = false;
   int _indice = 0;
   bool _cumpleEnCurso = false;
 
@@ -22,7 +25,15 @@ class _MainShellState extends State<MainShell> {
   void initState() {
     super.initState();
     // Revisa el cumpleaños después del primer cuadro (al abrir la app).
-    WidgetsBinding.instance.addPostFrameCallback((_) => _revisarCumple());
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _revisarCumple();
+      if (!mounted) return;
+      final s = AppScope.of(context);
+      if (s.nube?.modoLocal == true && !_alertaLocalMostrada) {
+        _alertaLocalMostrada = true;
+        await alertaModoLocal(context, s);
+      }
+    });
   }
 
   Future<void> _revisarCumple() async {
@@ -43,7 +54,10 @@ class _MainShellState extends State<MainShell> {
       extendBody: true,
       body: SafeArea(
         bottom: false,
-        child: IndexedStack(index: _indice, children: paginas),
+        child: Column(children: [
+          const AvisoNube(),
+          Expanded(child: IndexedStack(index: _indice, children: paginas)),
+        ]),
       ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
