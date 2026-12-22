@@ -23,6 +23,86 @@ void main() {
     LimaTime.resetClock();
   });
 
+  test('cobro parcial: carrera de S/4 con pago de S/2 deja S/2 cobrados y S/2 pendientes', () async {
+    final id = await db.crearCliente('Ana');
+    final t = await db.aperturarHoy();
+    await db.agregarCarrera(t.id, 4, 'Efectivo', id, false);
+    final cobrado = await db.cobrarPendientes(id, 'Yape', monto: 2);
+    expect(cobrado.total, 2);
+    expect(cobrado.pendiente, 2);
+    expect(cobrado.carreraIds.length, 1);
+    var c = (await db.clientePorId(id))!;
+    expect(c.pendiente, 2);
+    expect(c.carreras, 1);
+    var r = await db.resumenTurno(t);
+    expect(r.ingresos, 2);
+    expect(r.numCarreras, 0); // la parte cobrada no cuenta como carrera aparte; la carrera cuenta cuando se completa
+    expect(r.porMedio['Yape']!.total, 2);
+    // Paga lo que faltaba: queda una sola carrera de S/4 cobrada.
+    await db.cobrarPendientes(id, 'Efectivo');
+    c = (await db.clientePorId(id))!;
+    expect(c.pendiente, 0);
+    r = await db.resumenTurno(t);
+    expect(r.ingresos, 4);
+    expect(r.numCarreras, 1);
+    expect(() => db.cobrarPendientes(id, 'Efectivo'), throwsA(isA<StateError>()));
+  });
+
+  test('limpiar carreras pagadas: salen de la cuenta, no de ingresos, y el saldo del adelanto no cambia', () async {
+    final id = await db.crearCliente('Omar');
+    final t = await db.aperturarHoy();
+    await db.agregarCarrera(t.id, 23, 'Efectivo', id, false); // pendiente
+    await db.agregarPagoCliente(id, 100, 'Efectivo', null); // la cubre
+    await db.agregarCarrera(t.id, 10, 'Efectivo', id, false); // sale del adelanto
+    expect((await db.clientePorId(id))!.saldo, 67);
+    expect(await db.limpiarPagadasCliente(id), 2);
+    final c = (await db.clientePorId(id))!;
+    expect(c.saldo, 67);
+    expect(c.disponible, 67);
+    expect((await db.movimientosCliente(id)).where((m) => !m.esPago), isEmpty);
+    expect((await db.resumenTurno(t)).ingresos, 33);
+    await db.agregarCarrera(t.id, 70, 'Efectivo', id, false); // pasa del adelanto: queda debiendo
+    expect((await db.clientePorId(id))!.saldo, -3);
+  });
+
+  test('deshacer cobro: una carrera pagada por error de ayer vuelve a pendiente y sale de ingresos', () async {
+    final id = await db.crearCliente('Wendy');
+    ahoraUtc = DateTime.utc(2025, 3, 13, 15, 0);
+    final ayer = await db.aperturarHoy();
+    await db.agregarCarrera(ayer.id, 4, 'Efectivo', id, false);
+    await db.cobrarPendientes(id, 'Efectivo');
+    ahoraUtc = DateTime.utc(2025, 3, 14, 15, 0);
+    expect((await db.resumenTurno(ayer)).ingresos, 4);
+    final cid = (await db.resumenTurno(ayer)).carreras.single.id;
+    await db.deshacerCobro(cid);
+    expect((await db.resumenTurno(ayer)).ingresos, 0);
+    expect((await db.clientePorId(id))!.pendiente, 4);
+    // Cobro parcial y deshacer la parte: vuelve a ser una sola carrera de S/4 pendiente.
+    await db.cobrarPendientes(id, 'Yape', monto: 1);
+    final parte = (await db.resumenTurno(ayer)).carreras.firstWhere((x) => x.parte);
+    await db.deshacerCobro(parte.id);
+    final r = await db.resumenTurno(ayer);
+    expect(r.carreras.length, 1);
+    expect(r.carreras.single.monto, 4);
+    expect(r.ingresos, 0);
+  });
+
+  test('cobrar solo las carreras elegidas', () async {
+    final id = await db.crearCliente('Beto');
+    final t = await db.aperturarHoy();
+    final ids = <int>[];
+    for (final m in [3.0, 4.0, 5.0]) {
+      ids.add(await db.agregarCarrera(t.id, m, 'Efectivo', id, false));
+    }
+    await db.cobrarPendientes(id, 'Plin', ids: [ids[0], ids[2]]);
+    final c = (await db.clientePorId(id))!;
+    expect(c.pendiente, 4);
+    final r = await db.resumenTurno(t);
+    expect(r.ingresos, 8);
+    expect(r.pendientes.single.id, ids[1]);
+    expect(() => db.cobrarPendientes(id, 'Efectivo', ids: [ids[1]], monto: 9), throwsA(isA<StateError>()));
+  });
+
   test('con adelanto: la carrera "aún no paga" se descuenta del adelanto y suma a ingresos', () async {
     final id = await db.crearCliente('Juan Pérez', telefono: '999');
     await db.agregarPagoCliente(id, 50, 'Yape', 'Adelanto');
@@ -56,7 +136,7 @@ void main() {
     expect(c.pendiente, 13);
     // Paga: pasan a ingresos del día al que pertenecen, con su medio de pago.
     final total = await db.cobrarPendientes(id, 'Yape');
-    expect(total, 13);
+    expect(total.total, 13);
     r = await db.resumenTurno(t);
     expect(r.ingresos, 13);
     expect(r.porMedio['Yape']!.total, 13);

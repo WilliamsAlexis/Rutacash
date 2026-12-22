@@ -5,6 +5,7 @@ import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart
 import '../app_state.dart';
 import '../models/models.dart';
 import '../utils/formatters.dart';
+import '../utils/lima_time.dart';
 import 'dialogs.dart';
 import 'detalles_carrera.dart';
 import 'glass_card.dart';
@@ -409,25 +410,112 @@ Future<CarreraCuentaElegida?> corregirCarreraCuenta(BuildContext context, Movimi
   );
 }
 
-/// Pregunta con qué medio pagó el cliente sus carreras pendientes. Devuelve el medio o null si se cancela.
-Future<String?> elegirMedioCobro(BuildContext context, {required String nombre, required double total}) {
+/// Resultado de [elegirCobro]: qué carreras se cobran, cuánto pagó realmente y con qué medio.
+typedef CobroElegido = ({List<int> ids, double monto, String medio});
+
+/// Cobro de carreras pendientes: se marcan las que pagó (por defecto todas), se escribe cuánto pagó realmente
+/// (puede ser menos: lo que falta queda pendiente) y se elige el medio. Devuelve null si se cancela.
+Future<CobroElegido?> elegirCobro(BuildContext context, {required String nombre, required List<MovimientoCuenta> pendientes}) {
+  // De la más antigua a la más nueva: es el orden en que se aplica el pago.
+  final lista = [...pendientes]..sort((a, b) => a.fechaHora.compareTo(b.fechaHora));
+  final marcadas = {for (final m in lista) m.id};
   var medio = 'Efectivo';
-  return showDialog<String>(
+  var editado = false;
+  String? error;
+  double suma() => lista.where((m) => marcadas.contains(m.id)).fold(0.0, (a, m) => a + m.monto);
+  String txt(double v) => ((v * 100).round() / 100).toString().replaceAll(RegExp(r'\.0$'), '');
+  final ctrl = TextEditingController(text: txt(suma()));
+  return showDialog<CobroElegido>(
     context: context,
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setSt) => AlertDialog(
-        title: Text('Cobrar a $nombre'),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Pagó ${soles(total)} en carreras pendientes. Pasarán a los ingresos del día en que se hicieron.',
-              style: TextStyle(color: paletaDe(ctx).textoSuave)),
-          const SizedBox(height: 14),
-          SelectorMedioPago(valor: medio, onChanged: (m) => setSt(() => medio = m)),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, medio), child: const Text('Marcar como pagadas')),
-        ],
-      ),
+      builder: (ctx, setSt) {
+        final p = paletaDe(ctx);
+        final total = suma();
+        final pago = parseMonto(ctrl.text);
+        final falta = pago == null ? null : ((total - pago) * 100).round() / 100;
+        return AlertDialog(
+          title: Text('Cobrar a $nombre'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Expanded(child: Text('Marca las carreras que pagó', style: TextStyle(color: p.textoSuave))),
+                  TextButton(
+                    onPressed: () => setSt(() {
+                      if (marcadas.length == lista.length) {
+                        marcadas.clear();
+                      } else {
+                        marcadas.addAll(lista.map((m) => m.id));
+                      }
+                      if (!editado) ctrl.text = txt(suma());
+                      error = null;
+                    }),
+                    child: Text(marcadas.length == lista.length ? 'Ninguna' : 'Todas'),
+                  ),
+                ]),
+                for (final m in lista)
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: marcadas.contains(m.id),
+                    onChanged: (v) => setSt(() {
+                      v == true ? marcadas.add(m.id) : marcadas.remove(m.id);
+                      if (!editado) ctrl.text = txt(suma());
+                      error = null;
+                    }),
+                    title: Text(soles(m.monto), style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(
+                      '${fechaCorta(LimaTime.parse(m.fechaHora))} ${LimaTime.hhmm(m.fechaHora)}${m.detalles.resumen != null ? ' · ${m.detalles.resumen}' : ''}',
+                      style: TextStyle(color: p.textoSuave, fontSize: 12),
+                    ),
+                  ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: ctrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: 'Cuánto pagó (S/)',
+                    helperText: 'Seleccionado: ${soles(total)}. Si pagó menos, lo que falta sigue pendiente.',
+                    helperMaxLines: 2,
+                    errorText: error,
+                  ),
+                  onChanged: (_) => setSt(() {
+                    editado = true;
+                    error = null;
+                  }),
+                ),
+                if (pago != null && falta != null && falta > 0.001 && marcadas.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text('Quedará pendiente ${soles(falta)}', style: TextStyle(color: p.egreso, fontWeight: FontWeight.w600)),
+                  ),
+                const SizedBox(height: 14),
+                SelectorMedioPago(valor: medio, onChanged: (m) => setSt(() => medio = m)),
+              ]),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+            FilledButton(
+              onPressed: () {
+                final v = parseMonto(ctrl.text);
+                if (marcadas.isEmpty) {
+                  setSt(() => error = 'Marca al menos una carrera');
+                } else if (v == null) {
+                  setSt(() => error = 'Escribe un monto válido');
+                } else if (v > total + 0.001) {
+                  setSt(() => error = 'No puede ser más de ${soles(total)}');
+                } else {
+                  Navigator.pop(ctx, (ids: marcadas.toList(), monto: v, medio: medio));
+                }
+              },
+              child: const Text('Cobrar'),
+            ),
+          ],
+        );
+      },
     ),
   );
 }

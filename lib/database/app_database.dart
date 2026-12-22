@@ -23,7 +23,7 @@ class AppDatabase {
   AppDatabase._(this._db);
   final Database _db;
 
-  static const _version = 7;
+  static const _version = 8;
   static const formatoRespaldo = 'rutacash-backup-v1';
 
   /// Abre la base. En pruebas se puede pasar [factory] y [path] (inMemoryDatabasePath).
@@ -71,6 +71,11 @@ class AppDatabase {
             }
             await db.execute("UPDATE carreras SET medio_pago = 'Efectivo' WHERE medio_pago = 'Adelanto'");
           }
+          if (viejo < 8) {
+            // v8: cobros parciales. La parte cobrada de una carrera queda como fila aparte (parte = 1, no cuenta como
+            // carrera nueva) y la original conserva lo que falta por cobrar.
+            await db.execute('ALTER TABLE carreras ADD COLUMN parte INTEGER NOT NULL DEFAULT 0');
+          }
         },
         onCreate: (db, v) async {
           await db.execute('''
@@ -104,7 +109,8 @@ class AppDatabase {
               pasajero TEXT,
               origen TEXT,
               destino TEXT,
-              de_adelanto INTEGER NOT NULL DEFAULT 0
+              de_adelanto INTEGER NOT NULL DEFAULT 0,
+              parte INTEGER NOT NULL DEFAULT 0
             )''');
           await db.execute('''
             CREATE TABLE gastos(
@@ -312,7 +318,7 @@ class AppDatabase {
     final r = await db.rawQuery('''
       SELECT COALESCE((SELECT SUM(monto) FROM pagos_cliente WHERE cliente_id = ?), 0)
            - COALESCE((SELECT SUM(monto) FROM carreras
-                       WHERE cliente_id = ? AND en_cuenta = 1 AND pagada = 1 AND de_adelanto = 1), 0) AS d''',
+                       WHERE cliente_id = ? AND en_cuenta IN (1, 2) AND pagada = 1 AND de_adelanto = 1), 0) AS d''',
         [clienteId, clienteId]);
     return (r.first['d'] as num).toDouble();
   }
@@ -321,7 +327,7 @@ class AppDatabase {
   /// (si adelantó S/20 en efectivo y S/30 por Yape, las primeras carreras salen como Efectivo y luego como Yape).
   static Future<String> _medioSiguienteAdelanto(DatabaseExecutor db, int clienteId) async {
     final r = await db.rawQuery(
-        'SELECT COALESCE(SUM(monto), 0) AS u FROM carreras WHERE cliente_id = ? AND en_cuenta = 1 AND pagada = 1 AND de_adelanto = 1',
+        'SELECT COALESCE(SUM(monto), 0) AS u FROM carreras WHERE cliente_id = ? AND en_cuenta IN (1, 2) AND pagada = 1 AND de_adelanto = 1',
         [clienteId]);
     final usado = (r.first['u'] as num).toDouble();
     final pagos = await db.query('pagos_cliente', where: 'cliente_id = ?', whereArgs: [clienteId], orderBy: 'fecha_hora, id');
@@ -391,15 +397,97 @@ class AppDatabase {
     if (detalles != null) await _guardarDetalles(id, detalles);
   }
 
-  /// El cliente paga todas sus carreras pendientes con [medio]: pasan a ingresos de su día. Devuelve el total cobrado.
-  Future<double> cobrarPendientes(int clienteId, String medio) async {
-    return _db.transaction((txn) async {
-      final r = await txn.rawQuery(
-          'SELECT COALESCE(SUM(monto), 0) AS t FROM carreras WHERE cliente_id = ? AND en_cuenta = 1 AND pagada = 0', [clienteId]);
-      final total = (r.first['t'] as num).toDouble();
-      await txn.update('carreras', {'pagada': 1, 'medio_pago': mediosPago.contains(medio) ? medio : 'Otro'},
-          where: 'cliente_id = ? AND en_cuenta = 1 AND pagada = 0', whereArgs: [clienteId]);
-      return total;
+  /// El cliente paga carreras pendientes con [medio]. Devuelve el total cobrado.
+  /// - [ids]: solo esas carreras (null = todas las pendientes del cliente).
+  /// - [monto]: lo que realmente pagó (null = todo lo seleccionado). Si es menos, se cobran las carreras de la más antigua
+  ///   a la más nueva y la última que no alcance se divide: la parte pagada pasa a ingresos de su día y el resto sigue
+  ///   pendiente (por ejemplo, una carrera de S/4 con un pago de S/2 queda como S/2 cobrados y S/2 por cobrar).
+  Future<CobroRealizado> cobrarPendientes(int clienteId, String medio, {List<int>? ids, double? monto}) async {
+    double r2(double v) => (v * 100).round() / 100;
+    final medioFinal = mediosPago.contains(medio) ? medio : 'Otro';
+    final pagadas = <int>[];
+    final cobro = await _db.transaction((txn) async {
+      final todas = await txn.query('carreras',
+          where: 'cliente_id = ? AND en_cuenta = 1 AND pagada = 0', whereArgs: [clienteId], orderBy: 'fecha_hora, id');
+      final filas = ids == null ? todas : todas.where((f) => ids.contains(f['id'])).toList();
+      if (filas.isEmpty) throw StateError('No hay carreras pendientes para cobrar.');
+      final total = r2(filas.fold(0.0, (a, f) => a + (f['monto'] as num).toDouble()));
+      final pago = r2(monto ?? total);
+      if (pago <= 0) throw StateError('El monto debe ser mayor a cero.');
+      if (pago > total + 0.001) throw StateError('El monto no puede ser mayor a lo pendiente (${total.toStringAsFixed(2)}).');
+      var resto = pago;
+      for (final f in filas) {
+        if (resto <= 0.001) break;
+        final m = (f['monto'] as num).toDouble();
+        if (resto + 0.001 >= m) {
+          await txn.update('carreras', {'pagada': 1, 'medio_pago': medioFinal}, where: 'id = ?', whereArgs: [f['id']]);
+          pagadas.add(f['id'] as int);
+          resto = r2(resto - m);
+        } else {
+          // Pago parcial: se separa lo cobrado y la carrera conserva lo que falta.
+          final copia = Map<String, Object?>.of(f)
+            ..remove('id')
+            ..['monto'] = resto
+            ..['pagada'] = 1
+            ..['medio_pago'] = medioFinal
+            ..['de_adelanto'] = 0
+            ..['parte'] = 1;
+          pagadas.add(await txn.insert('carreras', copia));
+          await txn.update('carreras', {'monto': r2(m - resto)}, where: 'id = ?', whereArgs: [f['id']]);
+          resto = 0;
+        }
+      }
+      return pago;
+    });
+    final debe = await _db.rawQuery(
+        'SELECT COALESCE(SUM(monto), 0) AS t FROM carreras WHERE cliente_id = ? AND en_cuenta = 1 AND pagada = 0', [clienteId]);
+    return CobroRealizado(
+      clienteId: clienteId,
+      medio: medioFinal,
+      total: cobro,
+      carreraIds: pagadas,
+      pendiente: (debe.first['t'] as num).toDouble(),
+      fechaHora: LimaTime.ahoraTexto(),
+    );
+  }
+
+  /// Carreras por id, con el nombre del cliente (para el comprobante de un cobro).
+  Future<List<Carrera>> carrerasPorIds(List<int> ids) async {
+    final l = <Carrera>[];
+    for (final id in ids) {
+      final c = await carreraPorId(id);
+      if (c != null) l.add(c);
+    }
+    l.sort((a, b) => a.fechaHora.compareTo(b.fechaHora));
+    return l;
+  }
+
+  /// Deshace un cobro hecho por error: la carrera de un cliente vuelve a pendiente y sale de los ingresos de su día
+  /// (de cualquier día). No aplica a las cubiertas con adelanto: esas se corrigen quitando o cambiando el adelanto.
+  Future<void> deshacerCobro(int id) async {
+    await _db.transaction((txn) async {
+      final r = await txn.query('carreras', where: 'id = ?', whereArgs: [id]);
+      if (r.isEmpty) throw StateError('La carrera ya no existe.');
+      final f = r.first;
+      if (f['cliente_id'] == null || f['en_cuenta'] != 1) throw StateError('Esta carrera ya no está en la cuenta de un cliente.');
+      if (f['pagada'] != 1) throw StateError('Esta carrera ya está pendiente de cobro.');
+      if (f['de_adelanto'] == 1) {
+        throw StateError('Esta carrera se pagó con el adelanto del cliente, no se puede deshacer. Elimina o cambia el adelanto.');
+      }
+      if (f['parte'] == 1) {
+        // Era una parte cobrada de una carrera: vuelve a sumarse a lo que faltaba de esa carrera.
+        final resto = await txn.query('carreras',
+            where: 'cliente_id = ? AND turno_id = ? AND fecha_hora = ? AND pagada = 0 AND parte = 0 AND en_cuenta = 1',
+            whereArgs: [f['cliente_id'], f['turno_id'], f['fecha_hora']]);
+        if (resto.isNotEmpty) {
+          final suma = ((resto.first['monto'] as num).toDouble() + (f['monto'] as num).toDouble()) * 100;
+          await txn.update('carreras', {'monto': suma.round() / 100}, where: 'id = ?', whereArgs: [resto.first['id']]);
+          await txn.delete('carreras', where: 'id = ?', whereArgs: [id]);
+          return;
+        }
+      }
+      await txn.update('carreras', {'pagada': 0, 'medio_pago': medioCuenta, 'de_adelanto': 0, 'parte': 0},
+          where: 'id = ?', whereArgs: [id]);
     });
   }
 
@@ -477,7 +565,7 @@ class AppDatabase {
       SELECT t.*,
         COALESCE((SELECT SUM(monto) FROM carreras WHERE turno_id = t.id AND pagada = 1), 0) AS ingresos,
         COALESCE((SELECT SUM(monto) FROM gastos WHERE turno_id = t.id), 0) AS egresos,
-        (SELECT COUNT(*) FROM carreras WHERE turno_id = t.id AND pagada = 1) AS n
+        (SELECT COUNT(*) FROM carreras WHERE turno_id = t.id AND pagada = 1 AND parte = 0) AS n
       FROM turnos t ORDER BY t.fecha DESC''');
     return r
         .map((m) => TurnoLite(Turno.fromMap(m), (m['ingresos'] as num).toDouble(), (m['egresos'] as num).toDouble(),
@@ -488,7 +576,7 @@ class AppDatabase {
   /// Carreras y total por medio de pago entre dos fechas (yyyy-MM-dd, inclusive).
   Future<Map<String, ({int carreras, double total})>> mediosPagoEntre(String desde, String hasta) async {
     final r = await _db.rawQuery('''
-      SELECT c.medio_pago AS medio, COUNT(*) AS n, SUM(c.monto) AS total
+      SELECT c.medio_pago AS medio, SUM(CASE WHEN c.parte = 0 THEN 1 ELSE 0 END) AS n, SUM(c.monto) AS total
       FROM carreras c JOIN turnos t ON t.id = c.turno_id
       WHERE t.fecha >= ? AND t.fecha <= ? AND c.pagada = 1
       GROUP BY c.medio_pago''', [desde, hasta]);
@@ -626,12 +714,12 @@ class AppDatabase {
     final r = await _db.rawQuery('''
       SELECT cl.*,
         COALESCE((SELECT SUM(monto) FROM pagos_cliente WHERE cliente_id = cl.id), 0) AS adelantos,
-        COALESCE((SELECT SUM(monto) FROM carreras WHERE cliente_id = cl.id AND en_cuenta = 1
+        COALESCE((SELECT SUM(monto) FROM carreras WHERE cliente_id = cl.id AND en_cuenta IN (1, 2)
                   AND pagada = 1 AND de_adelanto = 1), 0) AS usado,
         COALESCE((SELECT SUM(monto) FROM carreras WHERE cliente_id = cl.id AND en_cuenta = 1 AND pagada = 0), 0) AS pendientes,
         COALESCE((SELECT SUM(monto) FROM carreras WHERE cliente_id = cl.id AND en_cuenta = 1
                   AND pagada = 1 AND de_adelanto = 0), 0) AS pagadas,
-        (SELECT COUNT(*) FROM carreras WHERE cliente_id = cl.id AND en_cuenta = 1) AS n,
+        (SELECT COUNT(*) FROM carreras WHERE cliente_id = cl.id AND en_cuenta = 1 AND parte = 0) AS n,
         (SELECT MAX(f) FROM (
            SELECT MAX(fecha_hora) AS f FROM carreras WHERE cliente_id = cl.id AND en_cuenta = 1
            UNION ALL SELECT MAX(fecha_hora) FROM pagos_cliente WHERE cliente_id = cl.id)) AS ultima
@@ -686,6 +774,7 @@ class AppDatabase {
           monto: (m['monto'] as num).toDouble(),
           fechaHora: m['fecha_hora'] as String,
           pagada: (m['pagada'] as int) == 1,
+          parte: ((m['parte'] as int?) ?? 0) == 1,
           medio: (m['pagada'] as int) == 1 ? m['medio_pago'] as String? : null,
           deAdelanto: (m['pagada'] as int) == 1 && (m['de_adelanto'] as int) == 1,
           detalles: DetallesCarrera(
@@ -714,6 +803,12 @@ class AppDatabase {
       await txn.update('carreras', {'en_cuenta': 0}, where: 'cliente_id = ?', whereArgs: [clienteId]);
     });
   }
+
+  /// Saca de la cuenta del cliente solo las carreras ya pagadas (las pendientes se quedan). Siguen en los movimientos del
+  /// día, así que los ingresos no cambian. Las que se descontaron de un adelanto (en_cuenta = 2) se ocultan pero siguen
+  /// restando del adelanto, para que el saldo no cambie. Devuelve cuántas se limpiaron.
+  Future<int> limpiarPagadasCliente(int clienteId) => _db.update('carreras', {'en_cuenta': 2},
+      where: 'cliente_id = ? AND en_cuenta = 1 AND pagada = 1', whereArgs: [clienteId]);
 
   /// Borra toda la lista de clientes. Sus carreras se conservan en los movimientos del día.
   Future<void> limpiarClientes() async {

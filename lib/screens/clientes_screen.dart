@@ -276,14 +276,27 @@ class _DetalleClienteScreenState extends State<DetalleClienteScreen> {
     });
   }
 
-  Future<void> _cobrar(AppState s, ClienteResumen c) async {
-    final medio = await elegirMedioCobro(context, nombre: c.cliente.nombre, total: c.pendiente);
-    if (medio == null) return;
+  Future<void> _cobrar(AppState s, ClienteResumen c, List<MovimientoCuenta> movs) async {
+    final pendientes = movs.where((m) => !m.esPago && !m.pagada).toList();
+    if (pendientes.isEmpty) {
+      _aviso('No hay carreras pendientes de cobro.');
+      return;
+    }
+    final r = await elegirCobro(context, nombre: c.cliente.nombre, pendientes: pendientes);
+    if (r == null) return;
     await _seguro(() async {
-      final total = await s.db.cobrarPendientes(c.cliente.id, medio);
+      final cobro = await s.db.cobrarPendientes(c.cliente.id, r.medio, ids: r.ids, monto: r.monto);
       await s.refrescar();
       await s.cambioClientes();
-      if (mounted) _aviso('Cobrado ${soles(total)} con $medio. Ya suma a los ingresos de su día.');
+      if (mounted) {
+        mostrarAvisoCarrera(
+          context,
+          mensaje: 'Cobrado ${soles(cobro.total)} con ${r.medio}\n'
+              '${cobro.pendiente > 0.001 ? 'Aún debe ${soles(cobro.pendiente)}' : 'Sin deuda de carreras'}',
+          duracion: const Duration(seconds: 6),
+          onComprobante: () => compartirComprobanteCobro(context, cobro, c.cliente.nombre),
+        );
+      }
     });
   }
 
@@ -316,6 +329,40 @@ class _DetalleClienteScreenState extends State<DetalleClienteScreen> {
       // Abre el menú de Android: elige WhatsApp u otra app.
       await SharePlus.instance.share(ShareParams(files: [XFile(f.path)], text: 'Estado de cuenta de ${c.cliente.nombre}'));
       if (await f.exists()) await f.delete(); // no dejar archivos temporales
+    });
+  }
+
+  Future<void> _deshacerCobro(AppState s, MovimientoCuenta m) async {
+    final ok = await confirmar(context,
+        titulo: 'Deshacer cobro',
+        mensaje: 'La carrera de ${soles(m.monto)} volverá a PENDIENTE de cobro y dejará de sumar a los ingresos del día en que se hizo. ¿Continuar?',
+        aceptar: 'Deshacer cobro',
+        peligro: true);
+    if (!ok) return;
+    await _seguro(() async {
+      await s.db.deshacerCobro(m.id);
+      await s.refrescar();
+      await s.cambioClientes();
+      if (mounted) _aviso('Cobro deshecho: la carrera quedó pendiente');
+    });
+  }
+
+  Future<void> _limpiarPagadas(AppState s, ClienteResumen c, List<MovimientoCuenta> movs) async {
+    final n = movs.where((m) => !m.esPago && m.pagada).length;
+    if (n == 0) {
+      _aviso('No hay carreras pagadas para limpiar.');
+      return;
+    }
+    final ok = await confirmar(context,
+        titulo: 'Limpiar carreras pagadas',
+        mensaje: 'Se quitarán $n carreras pagadas de la cuenta de ${c.cliente.nombre}. Siguen en los movimientos del día, así tus ingresos no cambian. '
+            'Sus adelantos, su saldo y sus carreras pendientes se mantienen.',
+        aceptar: 'Limpiar pagadas');
+    if (!ok) return;
+    await _seguro(() async {
+      final k = await s.db.limpiarPagadasCliente(c.cliente.id);
+      await s.cambioClientes();
+      if (mounted) _aviso('$k carreras pagadas limpiadas de la cuenta');
     });
   }
 
@@ -428,7 +475,7 @@ class _DetalleClienteScreenState extends State<DetalleClienteScreen> {
                     fontSize: 22,
                     onPressed: () => _agregarCarrera(s, c),
                   ),
-                  if (c.pendiente == 0 || c.pagado > 0) ...[
+                  ...[
                   const SizedBox(height: 10),
                   NeonButton(
                     label: c.pagado > 0 ? 'Agregar otro adelanto' : 'Agregar adelanto',
@@ -442,12 +489,12 @@ class _DetalleClienteScreenState extends State<DetalleClienteScreen> {
                   if (c.pendiente > 0) ...[
                     const SizedBox(height: 10),
                     NeonButton(
-                      label: 'Cobrar pendientes (${soles(c.pendiente)})',
+                      label: 'Cobrar carreras (pendiente ${soles(c.pendiente)})',
                       icon: Icons.price_check,
                       color: colorMedio(medioCuenta, p),
                       height: 52,
                       fontSize: 18,
-                      onPressed: () => _cobrar(s, c),
+                      onPressed: () => _cobrar(s, c, movs),
                     ),
                   ],
                 ]),
@@ -468,10 +515,22 @@ class _DetalleClienteScreenState extends State<DetalleClienteScreen> {
                       child: Text('Las carreras pagadas ya son ingresos: no se editan ni se borran una por una. Para reiniciar la cuenta usa "Limpiar cuenta". Las pendientes sí se pueden corregir o eliminar.',
                           style: TextStyle(color: p.textoSuave, fontSize: 12)),
                     ),
-                  for (final m in movs) _FilaMovimiento(m: m, onCorregir: () => _corregir(s, m), onEliminar: () => _eliminar(s, m), onCompartir: () => compartirComprobante(context, m.id)),
+                  for (final m in movs) _FilaMovimiento(m: m, onCorregir: () => _corregir(s, m), onEliminar: () => _eliminar(s, m), onCompartir: () => compartirComprobante(context, m.id), onDeshacer: () => _deshacerCobro(s, m)),
                 ]),
               ),
-const SizedBox(height: 14),              NeonButton(                label: 'Limpiar cuenta',                icon: Icons.cleaning_services,                outlined: true,                color: p.egreso,                height: 52,                fontSize: 18,                onPressed: () => _limpiarCuenta(s, c),              ),
+const SizedBox(height: 14),
+              if (movs.any((m) => !m.esPago && m.pagada)) ...[
+                NeonButton(
+                  label: 'Limpiar carreras pagadas',
+                  icon: Icons.done_all,
+                  outlined: true,
+                  height: 52,
+                  fontSize: 18,
+                  onPressed: () => _limpiarPagadas(s, c, movs),
+                ),
+                const SizedBox(height: 10),
+              ],
+              NeonButton(                label: 'Limpiar cuenta',                icon: Icons.cleaning_services,                outlined: true,                color: p.egreso,                height: 52,                fontSize: 18,                onPressed: () => _limpiarCuenta(s, c),              ),
             ],
           ),
         );
@@ -481,8 +540,9 @@ const SizedBox(height: 14),              NeonButton(                label: 'Limp
 }
 
 class _FilaMovimiento extends StatelessWidget {
-  const _FilaMovimiento({required this.m, required this.onCorregir, required this.onEliminar, required this.onCompartir});
+  const _FilaMovimiento({required this.m, required this.onCorregir, required this.onEliminar, required this.onCompartir, required this.onDeshacer});
   final VoidCallback onCompartir;
+  final VoidCallback onDeshacer;
 
   final MovimientoCuenta m;
   final VoidCallback onCorregir;
@@ -493,7 +553,7 @@ class _FilaMovimiento extends StatelessWidget {
     final p = paletaDe(context);
     final pagada = !m.esPago && m.pagada;
     final color = m.esPago ? p.ingreso : (pagada ? p.textoSuave : colorMedio(medioCuenta, p));
-    final titulo = m.esPago ? (m.nota ?? 'Adelanto / pago') : 'Carrera';
+    final titulo = m.esPago ? (m.nota ?? 'Adelanto / pago') : (m.parte ? 'Cobro parcial de carrera' : 'Carrera');
     final detalle = m.esPago
         ? (m.medio ?? '')
         : pagada
@@ -520,12 +580,14 @@ class _FilaMovimiento extends StatelessWidget {
           onSelected: (v) => switch (v) {
             'c' => onCorregir(),
             's' => onCompartir(),
+            'd' => onDeshacer(),
             _ => onEliminar(),
           },
           itemBuilder: (_) => [
             if (!m.esPago) const PopupMenuItem(value: 's', child: Text('Compartir comprobante')),
             // Solo las carreras sin cobrar se corrigen o eliminan una por una; las pagadas ya son ingresos.
             if (!m.esPago && !m.pagada) const PopupMenuItem(value: 'c', child: Text('Corregir')),
+            if (!m.esPago && m.pagada && !m.deAdelanto) const PopupMenuItem(value: 'd', child: Text('Deshacer cobro (volver a pendiente)')),
             if (m.esPago || !m.pagada) PopupMenuItem(value: 'x', child: Text(m.esPago ? 'Eliminar adelanto' : 'Eliminar carrera')),
           ],
         ),

@@ -208,6 +208,46 @@ Future<void> compartirPng(Uint8List png, String nombre, {String? texto}) async {
   }
 }
 
+/// Comprobante de pago de un cliente: cuántas carreras pagó, el detalle y cuánto sigue debiendo.
+Future<Uint8List> comprobanteCobroPng(CobroRealizado cobro, List<Carrera> carreras,
+    {required String cliente, String? conductor, required RutaPalette p}) {
+  final f = LimaTime.parse(cobro.fechaHora);
+  final completas = carreras.where((c) => !c.parte).length;
+  final parciales = carreras.where((c) => c.parte).length;
+  final cantidad = [
+    if (completas > 0) '$completas ${completas == 1 ? 'carrera' : 'carreras'}',
+    if (parciales > 0) '$parciales ${parciales == 1 ? 'pago parcial' : 'pagos parciales'}',
+  ].join(' + ');
+  const naranja = Color(0xFFE8590C);
+  return generarReportePng(
+    titulo: 'Comprobante de pago',
+    subtitulo: cliente,
+    resumen: [
+      fila('Fecha de pago', fechaCorta(f)),
+      fila('Hora', LimaTime.hhmm(cobro.fechaHora)),
+      fila('Medio de pago', cobro.medio),
+      fila('Pagó', cantidad),
+      if (conductor != null && conductor.trim().isNotEmpty) fila('Conductor', conductor),
+    ],
+    total: fila('Total pagado', soles(cobro.total), color: _verde),
+    secciones: [
+      SeccionReporte('Carreras pagadas', [
+        for (final c in carreras)
+          fila(
+            '${fechaCorta(LimaTime.parse(c.fechaHora))} ${LimaTime.hhmm(c.fechaHora)}${c.parte ? ' (parcial)' : ''}',
+            soles(c.monto),
+          ),
+      ]),
+      SeccionReporte('Estado de su cuenta', [
+        cobro.pendiente > 0.001
+            ? fila('Aún debe', soles(cobro.pendiente), color: naranja)
+            : fila('Sin deuda de carreras', 'Al día', color: _verde),
+      ]),
+    ],
+    p: p,
+  );
+}
+
 /// Comprobante de una carrera (para compartir con el pasajero o cliente).
 Future<Uint8List> comprobanteCarreraPng(Carrera c, {String? conductor, required RutaPalette p}) {
   final f = LimaTime.parse(c.fechaHora);

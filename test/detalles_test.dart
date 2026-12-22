@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -60,6 +61,25 @@ void main() {
       expect(png.length, greaterThan(1000));
       expect(png.sublist(1, 4), [80, 78, 71]);
     });
+  });
+
+  testWidgets('comprobante de pago de varias carreras con pago parcial', (tester) async {
+      await tester.runAsync(() async {
+        await initializeDateFormatting('es');
+        final t = await db.aperturarHoy();
+        final cl = await db.crearCliente('Wendy');
+        for (final m in [3.0, 4.0, 5.0]) {
+          await db.agregarCarrera(t.id, m, 'Efectivo', cl, false, const DetallesCarrera(origen: 'Mercado', destino: 'Terminal'));
+        }
+        final cobro = await db.cobrarPendientes(cl, 'Yape', monto: 9);
+        expect(cobro.total, 9);
+        expect(cobro.pendiente, 3);
+        final carreras = await db.carrerasPorIds(cobro.carreraIds);
+        expect(carreras.length, 3);
+        final png = await comprobanteCobroPng(cobro, carreras, cliente: 'Wendy', conductor: 'Williams López', p: temas.first);
+        expect(png.sublist(1, 4), [80, 78, 71]);
+        await File(r'C:/Users/w_ale/AppData/Local/Temp/claude/s/302345571607/scratchpad/comprobante_pago.png').writeAsBytes(png);
+      });
   });
 
   test('un respaldo sin detalles (versión anterior) se restaura sin errores', () async {
