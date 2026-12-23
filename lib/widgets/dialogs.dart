@@ -9,6 +9,7 @@ import '../nube/respaldo_nube.dart';
 import 'detalles_carrera.dart';
 import 'glass_card.dart';
 import 'clientes_widgets.dart';
+import '../theme/tipografia.dart';
 
 /// Frase que explica qué pasará con la copia en la nube al borrar o cambiar datos (o null si no aplica).
 /// Con sesión de Google, los cambios se reflejan en la nube; en modo local no hay copia que los proteja.
@@ -79,7 +80,7 @@ Future<double?> pedirMonto(BuildContext context, {required String titulo, double
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
-          style: const TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 36),
+          style: TextStyle(fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 36),
           decoration: InputDecoration(prefixText: 'S/ ', errorText: error, hintText: '0'),
           onSubmitted: (_) {},
         ),
@@ -162,7 +163,7 @@ class _GastoSheetState extends State<_GastoSheet> {
               autofocus: true,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
-              style: const TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 34),
+              style: TextStyle(fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 34),
               decoration: InputDecoration(prefixText: 'S/ ', labelText: 'Monto', errorText: _error),
             ),
             const SizedBox(height: 14),
@@ -418,7 +419,7 @@ Future<CarreraElegida?> pedirCorreccionCarrera(BuildContext context, Carrera c) 
               autofocus: true,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
-              style: const TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 36),
+              style: TextStyle(fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 36),
               decoration: InputDecoration(prefixText: 'S/ ', errorText: error),
             ),
             const SizedBox(height: 14),

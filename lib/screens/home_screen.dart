@@ -11,8 +11,10 @@ import '../widgets/dialogs.dart';
 import '../widgets/foto_perfil.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/medios_pago_chart.dart';
+import '../widgets/mensaje_animo.dart';
 import '../widgets/profit_chart.dart';
 import '../widgets/turno_widgets.dart';
+import '../theme/tipografia.dart';
 
 /// Pantalla de inicio: apertura de turno, registro de carreras/gastos, resumen y gráfico.
 class HomeScreen extends StatelessWidget {
@@ -250,7 +252,7 @@ class _TarjetaTurno extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Turno de hoy ya aperturado',
-                        style: const TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 22)),
+                        style: TextStyle(fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 22)),
                     Text(
                       'Apertura: ${LimaTime.hhmm(t.horaApertura)}'
                       '${t.horaCierre != null ? ' · Cierre: ${LimaTime.hhmm(t.horaCierre!)}' : ' · En curso'}',
@@ -313,11 +315,12 @@ class _Resumen extends StatelessWidget {
                 valor: neto,
                 formato: (v) => soles(v),
                 color: neto >= 0 ? p.acento : p.egreso,
-                style: const TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 58, height: 1.1),
+                style: TextStyle(fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 58, height: 1.1),
               ),
             ],
           ),
         ),
+        TarjetaAnimo(resumen: r),
         const SizedBox(height: 10),
         Row(children: [
           mini('Ingresos del día', r?.ingresos ?? 0, soles, p.ingreso, Icons.south_west),

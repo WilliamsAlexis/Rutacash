@@ -11,6 +11,7 @@ import '../utils/reporte_imagen.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/medios_pago_chart.dart';
 import '../widgets/turno_widgets.dart';
+import '../theme/tipografia.dart';
 
 class _DatosHistorial {
   final Map<String, TurnoLite> porFecha;
@@ -125,7 +126,7 @@ class _HistorialScreenState extends State<HistorialScreen> {
                       Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                         Text(soles(sel.neto),
                             style: TextStyle(
-                                fontFamily: 'Rajdhani',
+                                fontFamily: Tipografia.titulo,
                                 fontWeight: FontWeight.w700,
                                 fontSize: 28,
                                 color: sel.neto >= 0 ? p.acento : p.egreso)),
@@ -201,7 +202,7 @@ class _Dato extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text(valor, style: TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 22, color: color)),
+          child: Text(valor, style: TextStyle(fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 22, color: color)),
         ),
         Text(titulo, style: TextStyle(color: p.textoSuave, fontSize: 11)),
       ]),
@@ -393,7 +394,7 @@ class DetalleTurnoScreen extends StatelessWidget {
                             ),
                           ),
                           Text('-${soles(g.monto)}',
-                              style: TextStyle(color: p.egreso, fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 20)),
+                              style: TextStyle(color: p.egreso, fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 20)),
                         ]),
                       ),
                   ],

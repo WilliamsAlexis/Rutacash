@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/models.dart';
+import 'tipografia.dart';
 
 /// Paleta de un tema Rutacash. Todos conservan el estilo futurista (vidrio + neón).
 class RutaPalette {
@@ -178,6 +179,146 @@ const temas = <RutaPalette>[
     texto: Color(0xFFFFEAFA),
     textoSuave: Color(0xFFC490BD),
   ),
+  RutaPalette(
+    id: 'grafito',
+    nombre: 'Grafito',
+    fondoA: Color(0xFF16181D),
+    fondoB: Color(0xFF07080A),
+    acento: Color(0xFFB8C4D6),
+    acento2: Color(0xFF7D8DA6),
+    texto: Color(0xFFF1F4F9),
+    textoSuave: Color(0xFF98A2B3),
+  ),
+  RutaPalette(
+    id: 'medianoche',
+    nombre: 'Medianoche',
+    fondoA: Color(0xFF0B1026),
+    fondoB: Color(0xFF020309),
+    acento: Color(0xFF7FA8FF),
+    acento2: Color(0xFF35E0FF),
+    texto: Color(0xFFEAF0FF),
+    textoSuave: Color(0xFF8E9ABB),
+  ),
+  RutaPalette(
+    id: 'bosque',
+    nombre: 'Bosque',
+    fondoA: Color(0xFF0C2214),
+    fondoB: Color(0xFF030A05),
+    acento: Color(0xFF6BE675),
+    acento2: Color(0xFFC6E64B),
+    texto: Color(0xFFEAFBEA),
+    textoSuave: Color(0xFF8DB093),
+  ),
+  RutaPalette(
+    id: 'atardecer',
+    nombre: 'Atardecer',
+    fondoA: Color(0xFF2A1030),
+    fondoB: Color(0xFF0C0410),
+    acento: Color(0xFFFF8A5B),
+    acento2: Color(0xFFFF4F9A),
+    texto: Color(0xFFFFEFF3),
+    textoSuave: Color(0xFFC59AAF),
+  ),
+  RutaPalette(
+    id: 'cereza',
+    nombre: 'Cereza',
+    fondoA: Color(0xFF2B0612),
+    fondoB: Color(0xFF0C0205),
+    acento: Color(0xFFFF3B6B),
+    acento2: Color(0xFFB5179E),
+    texto: Color(0xFFFFEAF0),
+    textoSuave: Color(0xFFC98A9B),
+  ),
+  RutaPalette(
+    id: 'menta',
+    nombre: 'Menta Fresca',
+    fondoA: Color(0xFF072A22),
+    fondoB: Color(0xFF020B09),
+    acento: Color(0xFF5CFFD0),
+    acento2: Color(0xFF3DDC97),
+    texto: Color(0xFFE8FFF8),
+    textoSuave: Color(0xFF87B8A9),
+  ),
+  RutaPalette(
+    id: 'lavanda',
+    nombre: 'Lavanda',
+    fondoA: Color(0xFF1E1538),
+    fondoB: Color(0xFF07040F),
+    acento: Color(0xFFC8A2FF),
+    acento2: Color(0xFFFF9EE5),
+    texto: Color(0xFFF5EEFF),
+    textoSuave: Color(0xFFA99BC7),
+  ),
+  RutaPalette(
+    id: 'cafe',
+    nombre: 'Café',
+    fondoA: Color(0xFF251810),
+    fondoB: Color(0xFF0A0603),
+    acento: Color(0xFFD9A066),
+    acento2: Color(0xFFB5651D),
+    texto: Color(0xFFFFF1E3),
+    textoSuave: Color(0xFFB89C85),
+  ),
+  RutaPalette(
+    id: 'hielo',
+    nombre: 'Hielo Polar',
+    fondoA: Color(0xFF0E2233),
+    fondoB: Color(0xFF03090F),
+    acento: Color(0xFF9BE7FF),
+    acento2: Color(0xFF6FA8FF),
+    texto: Color(0xFFEAF8FF),
+    textoSuave: Color(0xFF8FB2C7),
+  ),
+  RutaPalette(
+    id: 'coral',
+    nombre: 'Coral',
+    fondoA: Color(0xFF2C1214),
+    fondoB: Color(0xFF0D0405),
+    acento: Color(0xFFFF6F61),
+    acento2: Color(0xFFFFB347),
+    texto: Color(0xFFFFEFEC),
+    textoSuave: Color(0xFFC9998F),
+  ),
+  RutaPalette(
+    id: 'esmeralda',
+    nombre: 'Esmeralda',
+    fondoA: Color(0xFF04231F),
+    fondoB: Color(0xFF010A09),
+    acento: Color(0xFF00E0A4),
+    acento2: Color(0xFF1AA7EC),
+    texto: Color(0xFFE5FFF8),
+    textoSuave: Color(0xFF80B5AA),
+  ),
+  RutaPalette(
+    id: 'carbon',
+    nombre: 'Carbón AMOLED',
+    fondoA: Color(0xFF0A0A0A),
+    fondoB: Color(0xFF000000),
+    acento: Color(0xFFFFFFFF),
+    acento2: Color(0xFF9AA0A6),
+    texto: Color(0xFFF5F5F5),
+    textoSuave: Color(0xFF8A8F94),
+  ),
+  RutaPalette(
+    id: 'uva',
+    nombre: 'Uva',
+    fondoA: Color(0xFF200A33),
+    fondoB: Color(0xFF08020F),
+    acento: Color(0xFFB44DFF),
+    acento2: Color(0xFF4D79FF),
+    texto: Color(0xFFF3E9FF),
+    textoSuave: Color(0xFFA48BC4),
+  ),
+  RutaPalette(
+    id: 'arena',
+    nombre: 'Arena del Desierto',
+    fondoA: Color(0xFF2A2012),
+    fondoB: Color(0xFF0B0803),
+    acento: Color(0xFFFFC875),
+    acento2: Color(0xFFE76F51),
+    texto: Color(0xFFFFF3E0),
+    textoSuave: Color(0xFFC2AD8C),
+  ),
 ];
 
 /// Devuelve el color base (versión oscura) por id. "claro" era un tema antiguo: ahora es el modo.
@@ -202,9 +343,9 @@ ThemeData construirTema(RutaPalette p) {
     surfaceContainerLow: p.claro ? Colors.white : Color.lerp(p.fondoA, Colors.black, 0.15),
   );
 
-  final texto = base.textTheme.apply(fontFamily: 'Inter', bodyColor: p.texto, displayColor: p.texto);
+  final texto = base.textTheme.apply(fontFamily: Tipografia.cuerpo, bodyColor: p.texto, displayColor: p.texto);
   TextStyle titulo(TextStyle? s, double size) =>
-      (s ?? const TextStyle()).copyWith(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: size, color: p.texto);
+      (s ?? const TextStyle()).copyWith(fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: size, color: p.texto);
 
   return base.copyWith(
     colorScheme: scheme,
@@ -238,7 +379,7 @@ ThemeData construirTema(RutaPalette p) {
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: p.claro ? const Color(0xFF1B2A41) : const Color(0xFF1B2440),
-      contentTextStyle: const TextStyle(color: Colors.white, fontFamily: 'Inter'),
+      contentTextStyle: TextStyle(color: Colors.white, fontFamily: Tipografia.cuerpo),
     ),
     pageTransitionsTheme: const PageTransitionsTheme(builders: {
       TargetPlatform.android: ZoomPageTransitionsBuilder(),

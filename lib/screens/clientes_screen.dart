@@ -14,6 +14,7 @@ import '../utils/lima_time.dart';
 import '../widgets/clientes_widgets.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/glass_card.dart';
+import '../theme/tipografia.dart';
 
 /// Lista de clientes/pasajeros con su saldo (adelanto a favor o deuda).
 class ClientesScreen extends StatefulWidget {
@@ -101,7 +102,7 @@ class _ClientesScreenState extends State<ClientesScreen> {
                       radius: 22,
                       backgroundColor: p.acento.withValues(alpha: 0.2),
                       child: Text(c.cliente.nombre[0].toUpperCase(),
-                          style: TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 22, color: p.acento)),
+                          style: TextStyle(fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 22, color: p.acento)),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -118,7 +119,7 @@ class _ClientesScreenState extends State<ClientesScreen> {
                       Text(
                         c.saldo == 0 ? 'S/ 0' : soles(c.saldo.abs()),
                         style: TextStyle(
-                            fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 22, color: estadoSaldo(c, context).color),
+                            fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 22, color: estadoSaldo(c, context).color),
                       ),
                       Text(c.saldo > 0 ? 'a favor' : (c.saldo < 0 ? 'te debe' : 'al día'),
                           style: TextStyle(color: p.textoSuave, fontSize: 11)),
@@ -460,7 +461,7 @@ class _DetalleClienteScreenState extends State<DetalleClienteScreen> {
                     valor: c.saldo.abs(),
                     formato: soles,
                     color: estado.color,
-                    style: const TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 54, height: 1.1),
+                    style: TextStyle(fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 54, height: 1.1),
                   ),
                   const SizedBox(height: 6),
                   Text(
@@ -574,7 +575,7 @@ class _FilaMovimiento extends StatelessWidget {
       ),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         Text('${m.esPago ? '+' : ''}${soles(m.monto)}',
-            style: TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 20, color: color)),
+            style: TextStyle(fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 20, color: color)),
         PopupMenuButton<String>(
           icon: Icon(Icons.more_vert, color: p.textoSuave),
           onSelected: (v) => switch (v) {

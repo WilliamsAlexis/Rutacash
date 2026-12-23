@@ -7,6 +7,7 @@ import '../models/models.dart';
 import '../theme/app_themes.dart';
 import 'formatters.dart';
 import 'lima_time.dart';
+import '../theme/tipografia.dart';
 
 /// Dibuja el estado de cuenta de un cliente como imagen PNG (para compartir por WhatsApp).
 /// Se pinta directamente en un lienzo, sin necesidad de mostrar nada en pantalla.
@@ -32,9 +33,9 @@ Future<Uint8List> generarEstadoCuentaPng(
   final saldo = c.saldo;
 
   TextPainter tp(String t, double size, Color color,
-      {FontWeight w = FontWeight.w400, String fam = 'Inter', double maxW = ancho - margen * 2, TextAlign al = TextAlign.left}) {
+      {FontWeight w = FontWeight.w400, String? fam, double maxW = ancho - margen * 2, TextAlign al = TextAlign.left}) {
     return TextPainter(
-      text: TextSpan(text: t, style: TextStyle(fontFamily: fam, fontSize: size, color: color, fontWeight: w, height: 1.15)),
+      text: TextSpan(text: t, style: TextStyle(fontFamily: fam ?? Tipografia.cuerpo, fontSize: size, color: color, fontWeight: w, height: 1.15)),
       textDirection: TextDirection.ltr,
       textAlign: al,
       maxLines: 2,
@@ -57,8 +58,8 @@ Future<Uint8List> generarEstadoCuentaPng(
     const Rect.fromLTWH(0, 0, ancho, encabezado),
     Paint()..shader = ui.Gradient.linear(const Offset(0, 0), const Offset(ancho, encabezado), [acento, acento2]),
   );
-  tp('RUTACASH', 30, const Color(0xCCFFFFFF), w: FontWeight.w700, fam: 'Rajdhani').paint(canvas, const Offset(margen, 44));
-  tp('Estado de cuenta', 64, const Color(0xFFFFFFFF), w: FontWeight.w700, fam: 'Rajdhani').paint(canvas, const Offset(margen, 82));
+  tp('RUTACASH', 30, const Color(0xCCFFFFFF), w: FontWeight.w700, fam: Tipografia.titulo).paint(canvas, const Offset(margen, 44));
+  tp('Estado de cuenta', 64, const Color(0xFFFFFFFF), w: FontWeight.w700, fam: Tipografia.titulo).paint(canvas, const Offset(margen, 82));
   tp(c.cliente.nombre, 44, const Color(0xFFFFFFFF), w: FontWeight.w600).paint(canvas, const Offset(margen, 160));
   final ahora = LimaTime.now();
   final sub = '${c.cliente.telefono != null ? '${c.cliente.telefono} · ' : ''}'
@@ -73,7 +74,7 @@ Future<Uint8List> generarEstadoCuentaPng(
 
   void linea(String a, String b, double yy, {Color col = texto}) {
     tp(a, 30, gris).paint(canvas, Offset(margen + 32, yy));
-    final t = tp(b, 34, col, w: FontWeight.w700, fam: 'Rajdhani', al: TextAlign.right);
+    final t = tp(b, 34, col, w: FontWeight.w700, fam: Tipografia.titulo, al: TextAlign.right);
     t.paint(canvas, Offset(ancho - margen - 32 - t.width, yy - 4));
   }
 
@@ -84,12 +85,12 @@ Future<Uint8List> generarEstadoCuentaPng(
   final etiqueta = saldo > 0 ? 'Adelanto a favor' : (saldo < 0 ? 'Saldo por pagar' : 'Cuenta al día');
   final colSaldo = saldo > 0 ? verde : (saldo < 0 ? rojo : gris);
   tp(etiqueta, 32, texto, w: FontWeight.w700).paint(canvas, Offset(margen + 32, y + 218));
-  final grande = tp(soles(saldo.abs()), 56, colSaldo, w: FontWeight.w700, fam: 'Rajdhani', al: TextAlign.right);
+  final grande = tp(soles(saldo.abs()), 56, colSaldo, w: FontWeight.w700, fam: Tipografia.titulo, al: TextAlign.right);
   grande.paint(canvas, Offset(ancho - margen - 32 - grande.width, y + 200));
 
   // Tabla
   y = encabezado + resumenAlto + 20;
-  tp(soloPendientes ? 'Carreras pendientes de pago' : 'Detalle de movimientos', 36, texto, w: FontWeight.w700, fam: 'Rajdhani')
+  tp(soloPendientes ? 'Carreras pendientes de pago' : 'Detalle de movimientos', 36, texto, w: FontWeight.w700, fam: Tipografia.titulo)
       .paint(canvas, Offset(margen, y));
   y += 66;
   if (filas.isEmpty) {
@@ -121,7 +122,7 @@ Future<Uint8List> generarEstadoCuentaPng(
     final extra = m.esPago ? null : m.detalles.resumen;
     tp(detalle, 30, texto, w: FontWeight.w600, maxW: 560).paint(canvas, Offset(margen + 230, y + (extra == null ? 12 : 4)));
     if (extra != null) tp(extra, 22, gris, maxW: 560).paint(canvas, Offset(margen + 230, y + 46));
-    final tm = tp(monto, 36, colMonto, w: FontWeight.w700, fam: 'Rajdhani', al: TextAlign.right, maxW: 240);
+    final tm = tp(monto, 36, colMonto, w: FontWeight.w700, fam: Tipografia.titulo, al: TextAlign.right, maxW: 240);
     tm.paint(canvas, Offset(ancho - margen - tm.width, y + 18));
     y += filaAlto;
     i++;

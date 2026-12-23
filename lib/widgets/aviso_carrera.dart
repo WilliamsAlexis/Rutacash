@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../theme/app_themes.dart';
+import '../theme/tipografia.dart';
 
 OverlayEntry? _actual;
 
@@ -136,7 +137,7 @@ class _AvisoCarreraState extends State<_AvisoCarrera> with SingleTickerProviderS
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text('Compartir comprobante',
-                                  style: TextStyle(color: texto, fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 18)),
+                                  style: TextStyle(color: texto, fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 18)),
                             ),
                           ),
                         ]),

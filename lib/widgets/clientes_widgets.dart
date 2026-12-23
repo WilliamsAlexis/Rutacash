@@ -9,6 +9,7 @@ import '../utils/lima_time.dart';
 import 'dialogs.dart';
 import 'detalles_carrera.dart';
 import 'glass_card.dart';
+import '../theme/tipografia.dart';
 
 /// Texto y color del saldo de un cliente.
 ({String texto, Color color}) estadoSaldo(ClienteResumen c, BuildContext context) {
@@ -154,7 +155,7 @@ Future<bool> registrarPagoCliente(BuildContext context, ClienteResumen c) async 
               autofocus: true,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
-              style: const TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 34),
+              style: TextStyle(fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 34),
               decoration: InputDecoration(prefixText: 'S/ ', labelText: 'Monto del adelanto', errorText: error),
             ),
             const SizedBox(height: 12),
@@ -376,7 +377,7 @@ Future<CarreraCuentaElegida?> corregirCarreraCuenta(BuildContext context, Movimi
               autofocus: true,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
-              style: const TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 36),
+              style: TextStyle(fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 36),
               decoration: InputDecoration(prefixText: 'S/ ', errorText: error),
             ),
             ...[

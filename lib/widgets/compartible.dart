@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import '../app_state.dart';
 import '../utils/lima_time.dart';
 import '../utils/reporte_imagen.dart';
+import '../theme/tipografia.dart';
 
 /// Envuelve un panel (gráfico, lista...) y le agrega un botón para compartirlo como imagen.
 ///
@@ -49,7 +50,7 @@ class _CompartibleState extends State<Compartible> {
       final tp = TextPainter(
         text: TextSpan(
           text: 'Generado con Rutacash · ${LimaTime.hoy()} ${LimaTime.hhmm(LimaTime.ahoraTexto())}',
-          style: TextStyle(fontFamily: 'Inter', fontSize: 13 * k, color: p.textoSuave),
+          style: TextStyle(fontFamily: Tipografia.cuerpo, fontSize: 13 * k, color: p.textoSuave),
         ),
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: w);

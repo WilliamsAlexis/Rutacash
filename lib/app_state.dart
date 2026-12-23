@@ -269,6 +269,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     return {
       if (theme.tieneTema) 'tema': theme.idColor,
       'modo_claro': theme.modoClaro,
+      'fuente': theme.idFuente,
       if (foto != null) 'foto': foto,
     };
   }
@@ -278,6 +279,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (t is String) await theme.elegir(t);
     final c = m['modo_claro'];
     if (c is bool) await theme.elegirModo(c);
+    final fu = m['fuente'];
+    if (fu is String) await theme.elegirFuente(fu);
     final f = m['foto'];
     if (f is String && f.isNotEmpty) {
       try {

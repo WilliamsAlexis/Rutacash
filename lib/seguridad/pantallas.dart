@@ -9,6 +9,7 @@ import '../widgets/dialogs.dart';
 import '../widgets/glass_card.dart';
 import 'patron_pad.dart';
 import 'seguridad.dart';
+import '../theme/tipografia.dart';
 
 /// Marco común de las pantallas de seguridad: ícono, título y contenido centrado.
 class _Marco extends StatelessWidget {
@@ -205,7 +206,7 @@ class _VerificarTelefonoState extends State<VerificarTelefonoScreen> {
               autofocus: true,
               keyboardType: TextInputType.phone,
               inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]'))],
-              style: const TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 28),
+              style: TextStyle(fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 28),
               decoration: const InputDecoration(prefixText: '+51  ', labelText: 'Número de celular', prefixIcon: Icon(Icons.phone_android)),
             ),
           const SizedBox(height: 8),
@@ -222,7 +223,7 @@ class _VerificarTelefonoState extends State<VerificarTelefonoScreen> {
             textAlign: TextAlign.center,
             maxLength: 6,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            style: const TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 40, letterSpacing: 8),
+            style: TextStyle(fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 40, letterSpacing: 8),
             decoration: const InputDecoration(counterText: '', hintText: '••••••'),
             onChanged: (v) {
               if (v.length == 6) _comprobar();

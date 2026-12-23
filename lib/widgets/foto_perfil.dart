@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../theme/tipografia.dart';
 
 /// Avatar circular: muestra la foto de perfil o la inicial del nombre.
 class FotoPerfil extends StatelessWidget {
@@ -25,7 +26,7 @@ class FotoPerfil extends StatelessWidget {
         child: foto != null
             ? null
             : Text(s.usuario!.nombres[0].toUpperCase(),
-                style: TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: radius, color: p.acento)),
+                style: TextStyle(fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: radius, color: p.acento)),
       ),
     );
   }

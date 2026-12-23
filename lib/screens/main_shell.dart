@@ -7,6 +7,7 @@ import 'clientes_screen.dart';
 import 'historial_screen.dart';
 import 'home_screen.dart';
 import 'perfil_screen.dart';
+import '../theme/tipografia.dart';
 
 /// Contenedor con la barra de navegación inferior: Inicio, Historial, Clientes y Perfil.
 class MainShell extends StatefulWidget {
@@ -70,7 +71,7 @@ class _MainShellState extends State<MainShell> {
             backgroundColor: Colors.transparent,
             indicatorColor: p.acento.withValues(alpha: 0.2),
             labelTextStyle: WidgetStatePropertyAll(
-              TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 14, color: p.texto),
+              TextStyle(fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 14, color: p.texto),
             ),
             iconTheme: WidgetStateProperty.resolveWith(
               (st) => IconThemeData(color: st.contains(WidgetState.selected) ? p.acento : p.textoSuave, size: 26),

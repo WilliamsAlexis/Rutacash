@@ -2,10 +2,12 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_themes.dart';
+import 'tipografia.dart';
 
 /// Controla el color del tema y el modo (oscuro/claro) y los guarda en el teléfono.
 class ThemeController extends ChangeNotifier {
   ThemeController(this._prefs) {
+    Tipografia.actual = fuentePorId(_prefs.getString(_claveFuente));
     _id = _prefs.getString(_claveId);
     _claro = _prefs.getBool(_claveModo) ?? false;
     // Migración: antes existía un tema llamado "claro".
@@ -19,6 +21,7 @@ class ThemeController extends ChangeNotifier {
 
   static const _claveId = 'tema_id';
   static const _claveModo = 'tema_claro';
+  static const _claveFuente = 'tema_fuente';
   final SharedPreferences _prefs;
   String? _id;
   bool _claro = false;
@@ -36,6 +39,14 @@ class ThemeController extends ChangeNotifier {
     await _prefs.setString(_claveId, id);
   }
 
+  String get idFuente => Tipografia.actual.id;
+
+  Future<void> elegirFuente(String id) async {
+    Tipografia.actual = fuentePorId(id);
+    notifyListeners();
+    await _prefs.setString(_claveFuente, Tipografia.actual.id);
+  }
+
   Future<void> elegirModo(bool claro) async {
     _claro = claro;
     notifyListeners();
@@ -47,6 +58,8 @@ class ThemeController extends ChangeNotifier {
     _claro = false;
     await _prefs.remove(_claveId);
     await _prefs.remove(_claveModo);
+    await _prefs.remove(_claveFuente);
+    Tipografia.actual = fuentes.first;
     notifyListeners();
   }
 }

@@ -14,6 +14,7 @@ import '../nube/respaldo_card.dart';
 import '../nube/respaldo_nube.dart';
 import '../seguridad/seguridad_card.dart';
 import '../theme/app_themes.dart';
+import '../theme/tipografia.dart';
 import '../utils/formatters.dart';
 import '../utils/lima_time.dart';
 import '../widgets/actualizacion.dart';
@@ -128,6 +129,18 @@ class PerfilScreen extends StatelessWidget {
           },
         ),
         const SizedBox(height: 20),
+
+        // ── Tipo de letra ──
+        Text('Tipo de letra', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 4),
+        Text('Elige la letra que te resulte más cómoda de leer.', style: TextStyle(color: p.textoSuave, fontSize: 13)),
+        const SizedBox(height: 10),
+        for (final f in fuentes)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _FuenteTile(f: f, activo: f.id == s.theme.idFuente, onTap: () => s.theme.elegirFuente(f.id)),
+          ),
+        const SizedBox(height: 12),
 
         // ── Ícono de la app ──
         Text('Ícono de la app', style: Theme.of(context).textTheme.titleLarge),
@@ -367,6 +380,32 @@ class PerfilScreen extends StatelessWidget {
     } on NubeError catch (e) {
       if (context.mounted) _msg(context, 'No se borró nada: ${e.mensaje}');
     }
+  }
+}
+
+class _FuenteTile extends StatelessWidget {
+  const _FuenteTile({required this.f, required this.activo, required this.onTap});
+  final Fuente f;
+  final bool activo;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = paletaDe(context);
+    return GlassCard(
+      onTap: onTap,
+      glow: activo,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(f.nombre, style: TextStyle(fontFamily: f.cuerpo, fontWeight: FontWeight.w600, fontSize: 14, color: p.textoSuave)),
+            Text('S/ 125.50 · Carrera', style: TextStyle(fontFamily: f.titulo, fontWeight: FontWeight.w700, fontSize: 22, color: p.texto)),
+          ]),
+        ),
+        if (activo) Icon(Icons.check_circle, color: p.acento),
+      ]),
+    );
   }
 }
 

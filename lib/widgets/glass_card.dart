@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 import '../app_state.dart' show paletaDe;
+import '../theme/tipografia.dart';
 
 /// Fondo degradado con halos de luz neón detrás de todas las pantallas.
 class FondoNeon extends StatelessWidget {
@@ -158,7 +159,7 @@ class NeonButton extends StatelessWidget {
                       label,
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontFamily: 'Rajdhani',
+                        fontFamily: Tipografia.titulo,
                         fontWeight: FontWeight.w700,
                         fontSize: fontSize,
                         letterSpacing: 0.6,
@@ -200,7 +201,7 @@ class _NumeroAnimadoState extends State<NumeroAnimado> {
   @override
   Widget build(BuildContext context) {
     final base = widget.style ??
-        const TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 40);
+        TextStyle(fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 40);
     return TweenAnimationBuilder<double>(
       key: ValueKey(widget.valor),
       tween: Tween(begin: _anterior, end: widget.valor),

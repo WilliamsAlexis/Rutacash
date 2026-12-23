@@ -7,6 +7,7 @@ import '../utils/lima_time.dart';
 import 'dialogs.dart';
 import 'compartible.dart';
 import 'glass_card.dart';
+import '../theme/tipografia.dart';
 
 /// "S/3 → 8 carreras = S/24" por cada monto, y debajo el total de carreras e ingresos.
 class ResumenPorMonto extends StatefulWidget {
@@ -71,14 +72,14 @@ class _ResumenPorMontoState extends State<ResumenPorMonto> {
                         border: Border.all(color: p.borde),
                       ),
                       child: Text(solesCorto(e.key),
-                          style: const TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 20)),
+                          style: TextStyle(fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 20)),
                     ),
                     const SizedBox(width: 10),
                     Text('→ ${e.value} ${e.value == 1 ? 'carrera' : 'carreras'}',
                         style: TextStyle(color: p.textoSuave, fontSize: 15)),
                     const Spacer(),
                     Text('= ${soles(e.key * e.value)}',
-                        style: const TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 22)),
+                        style: TextStyle(fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 22)),
                   ],
                 ),
               ),
@@ -92,7 +93,7 @@ class _ResumenPorMontoState extends State<ResumenPorMonto> {
                 valor: resumen.ingresos,
                 formato: soles,
                 color: p.ingreso,
-                style: const TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 28),
+                style: TextStyle(fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 28),
               ),
             ],
           ),
@@ -183,7 +184,7 @@ class _ListaMovimientosState extends State<ListaMovimientos> {
                   Text(
                     '${m.pendiente ? '' : (m.esIngreso ? '+' : '-')}${soles(m.monto)}',
                     style: TextStyle(
-                      fontFamily: 'Rajdhani',
+                      fontFamily: Tipografia.titulo,
                       fontWeight: FontWeight.w700,
                       fontSize: 20,
                       color: m.pendiente ? colorMedio(medioCuenta, p) : (m.esIngreso ? p.ingreso : p.egreso),
@@ -228,7 +229,7 @@ class ResumenFinal extends StatelessWidget {
             const Spacer(),
             Text(b,
                 style: TextStyle(
-                    fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: grande ? 30 : 20, color: color)),
+                    fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: grande ? 30 : 20, color: color)),
           ]),
         );
     return Column(mainAxisSize: MainAxisSize.min, children: [

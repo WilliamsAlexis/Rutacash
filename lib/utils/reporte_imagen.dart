@@ -11,6 +11,7 @@ import '../models/models.dart';
 import '../theme/app_themes.dart';
 import 'formatters.dart';
 import 'lima_time.dart';
+import '../theme/tipografia.dart';
 
 /// Fila de un reporte: texto a la izquierda, valor a la derecha.
 typedef FilaReporte = ({String izq, String der, Color? color});
@@ -46,9 +47,9 @@ Future<Uint8List> generarReportePng({
   final acento2 = HSLColor.fromColor(p.acento2).withLightness(0.38).toColor();
 
   TextPainter tp(String t, double size, Color color,
-      {FontWeight w = FontWeight.w400, String fam = 'Inter', double maxW = ancho - margen * 2, TextAlign al = TextAlign.left}) {
+      {FontWeight w = FontWeight.w400, String? fam, double maxW = ancho - margen * 2, TextAlign al = TextAlign.left}) {
     return TextPainter(
-      text: TextSpan(text: t, style: TextStyle(fontFamily: fam, fontSize: size, color: color, fontWeight: w, height: 1.15)),
+      text: TextSpan(text: t, style: TextStyle(fontFamily: fam ?? Tipografia.cuerpo, fontSize: size, color: color, fontWeight: w, height: 1.15)),
       textDirection: TextDirection.ltr,
       textAlign: al,
       maxLines: 1,
@@ -67,11 +68,11 @@ Future<Uint8List> generarReportePng({
   final canvas = Canvas(rec, Rect.fromLTWH(0, 0, ancho, alto));
   canvas.drawRect(Rect.fromLTWH(0, 0, ancho, alto), Paint()..color = const Color(0xFFFFFFFF));
   canvas.drawRect(
-    const Rect.fromLTWH(0, 0, ancho, encabezado),
-    Paint()..shader = ui.Gradient.linear(const Offset(0, 0), const Offset(ancho, encabezado), [acento, acento2]),
+    Rect.fromLTWH(0, 0, ancho, encabezado),
+    Paint()..shader = ui.Gradient.linear(const Offset(0, 0), Offset(ancho, encabezado), [acento, acento2]),
   );
-  tp('RUTACASH', 30, const Color(0xCCFFFFFF), w: FontWeight.w700, fam: 'Rajdhani').paint(canvas, const Offset(margen, 44));
-  tp(titulo, 64, const Color(0xFFFFFFFF), w: FontWeight.w700, fam: 'Rajdhani').paint(canvas, const Offset(margen, 84));
+  tp('RUTACASH', 30, const Color(0xCCFFFFFF), w: FontWeight.w700, fam: Tipografia.titulo).paint(canvas, const Offset(margen, 44));
+  tp(titulo, 64, const Color(0xFFFFFFFF), w: FontWeight.w700, fam: Tipografia.titulo).paint(canvas, const Offset(margen, 84));
   tp(subtitulo, 34, const Color(0xE6FFFFFF)).paint(canvas, const Offset(margen, 170));
 
   // Resumen
@@ -81,7 +82,7 @@ Future<Uint8List> generarReportePng({
   canvas.drawRRect(caja, Paint()..style = PaintingStyle.stroke..strokeWidth = 2..color = acento.withValues(alpha: 0.4));
   void linea(String a, String b, double yy, Color col, {double size = 34, bool negrita = true}) {
     tp(a, 30, gris, maxW: 560).paint(canvas, Offset(margen + 32, yy));
-    final t = tp(b, size, col, w: negrita ? FontWeight.w700 : FontWeight.w400, fam: 'Rajdhani', al: TextAlign.right, maxW: 420);
+    final t = tp(b, size, col, w: negrita ? FontWeight.w700 : FontWeight.w400, fam: Tipografia.titulo, al: TextAlign.right, maxW: 420);
     t.paint(canvas, Offset(ancho - margen - 32 - t.width, yy - 4));
   }
   var yy = y + 28;
@@ -91,13 +92,13 @@ Future<Uint8List> generarReportePng({
   }
   canvas.drawLine(Offset(margen + 32, yy + 6), Offset(ancho - margen - 32, yy + 6), Paint()..color = const Color(0xFFD5DEE8)..strokeWidth = 2);
   tp(total.izq, 34, texto, w: FontWeight.w700).paint(canvas, Offset(margen + 32, yy + 40));
-  final g = tp(total.der, 56, total.color ?? texto, w: FontWeight.w700, fam: 'Rajdhani', al: TextAlign.right, maxW: 460);
+  final g = tp(total.der, 56, total.color ?? texto, w: FontWeight.w700, fam: Tipografia.titulo, al: TextAlign.right, maxW: 460);
   g.paint(canvas, Offset(ancho - margen - 32 - g.width, yy + 22));
   y += resumenAlto + 40;
 
   // Secciones
   for (final s in secciones) {
-    tp(s.titulo, 38, texto, w: FontWeight.w700, fam: 'Rajdhani').paint(canvas, Offset(margen, y));
+    tp(s.titulo, 38, texto, w: FontWeight.w700, fam: Tipografia.titulo).paint(canvas, Offset(margen, y));
     y += 70;
     if (s.filas.isEmpty) {
       tp('Sin datos.', 28, gris).paint(canvas, Offset(margen, y + 10));
@@ -109,7 +110,7 @@ Future<Uint8List> generarReportePng({
         canvas.drawRect(Rect.fromLTWH(margen - 16, y, ancho - margen * 2 + 32, filaAlto), Paint()..color = const Color(0xFFF7F9FB));
       }
       tp(f.izq, 30, texto, w: FontWeight.w600, maxW: 640).paint(canvas, Offset(margen, y + 14));
-      final t = tp(f.der, 34, f.color ?? texto, w: FontWeight.w700, fam: 'Rajdhani', al: TextAlign.right, maxW: 340);
+      final t = tp(f.der, 34, f.color ?? texto, w: FontWeight.w700, fam: Tipografia.titulo, al: TextAlign.right, maxW: 340);
       t.paint(canvas, Offset(ancho - margen - t.width, y + 12));
       y += filaAlto;
       i++;

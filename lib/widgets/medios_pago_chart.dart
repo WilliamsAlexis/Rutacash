@@ -7,6 +7,7 @@ import '../utils/formatters.dart';
 import 'dialogs.dart' show colorMedio, iconoMedio;
 import 'compartible.dart';
 import 'glass_card.dart';
+import '../theme/tipografia.dart';
 
 typedef DatosMedios = Map<String, ({int carreras, double total})>;
 
@@ -79,8 +80,8 @@ class _MediosPagoCardState extends State<MediosPagoCard> {
                             // Porcentaje dentro de cada porción (se oculta si es muy pequeña).
                             showTitle: datos[m]!.carreras * 100 / totalCarreras >= 7,
                             title: '${(datos[m]!.carreras * 100 / totalCarreras).round()}%',
-                            titleStyle: const TextStyle(
-                              fontFamily: 'Rajdhani',
+                            titleStyle: TextStyle(
+                              fontFamily: Tipografia.titulo,
                               fontWeight: FontWeight.w700,
                               fontSize: 17,
                               color: Colors.white,
@@ -93,7 +94,7 @@ class _MediosPagoCardState extends State<MediosPagoCard> {
                   ),
                   Column(mainAxisSize: MainAxisSize.min, children: [
                     Text('$totalCarreras',
-                        style: const TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 30)),
+                        style: TextStyle(fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 30)),
                     Text('carreras', style: TextStyle(color: p.textoSuave, fontSize: 12)),
                   ]),
                 ]),
@@ -109,13 +110,13 @@ class _MediosPagoCardState extends State<MediosPagoCard> {
                     const SizedBox(width: 8),
                     Text('${(datos[m]!.carreras * 100 / totalCarreras).round()}%',
                         style: TextStyle(
-                            fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 20, color: colorMedio(m, p))),
+                            fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 20, color: colorMedio(m, p))),
                     const SizedBox(width: 6),
                     Text('(${datos[m]!.carreras} ${datos[m]!.carreras == 1 ? 'carrera' : 'carreras'})',
                         style: TextStyle(color: p.textoSuave, fontSize: 12)),
                     const Spacer(),
                     Text(soles(datos[m]!.total),
-                        style: const TextStyle(fontFamily: 'Rajdhani', fontWeight: FontWeight.w700, fontSize: 20)),
+                        style: TextStyle(fontFamily: Tipografia.titulo, fontWeight: FontWeight.w700, fontSize: 20)),
                   ]),
                 ),
               const SizedBox(height: 4),
