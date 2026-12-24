@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../nube/aviso_nube.dart';
 import '../widgets/birthday_dialog.dart';
+import '../widgets/mensaje_inicio_dia.dart';
 import 'clientes_screen.dart';
 import 'historial_screen.dart';
 import 'home_screen.dart';
@@ -30,6 +31,11 @@ class _MainShellState extends State<MainShell> {
       await _revisarCumple();
       if (!mounted) return;
       final s = AppScope.of(context);
+      // Primera apertura del día: mensaje de motivación, gratitud o bendición.
+      if (s.usuario != null) {
+        await mostrarMensajeDelDiaSiToca(context, nombre: s.usuario!.primerNombre);
+        if (!mounted) return;
+      }
       if (s.nube?.modoLocal == true && !_alertaLocalMostrada) {
         _alertaLocalMostrada = true;
         await alertaModoLocal(context, s);

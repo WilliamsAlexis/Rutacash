@@ -7,6 +7,7 @@ import '../utils/comprobante.dart';
 import '../widgets/aviso_carrera.dart';
 import '../utils/formatters.dart';
 import '../utils/lima_time.dart';
+import '../widgets/compartible.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/foto_perfil.dart';
 import '../widgets/glass_card.dart';
@@ -83,7 +84,7 @@ class HomeScreen extends StatelessWidget {
         const SizedBox(height: 14),
 
         // ── Tarjetas de resumen ──
-        _Resumen(r: r),
+        ResumenDelDia(r: r, nombre: u.nombreCompleto),
         const SizedBox(height: 14),
 
         // ── Registro de carreras ──
@@ -277,9 +278,11 @@ class _TarjetaTurno extends StatelessWidget {
   }
 }
 
-class _Resumen extends StatelessWidget {
-  const _Resumen({required this.r});
+/// Ganancia neta, ingresos, egresos, carreras y promedio del día, con botón para compartirlo como imagen.
+class ResumenDelDia extends StatelessWidget {
+  const ResumenDelDia({super.key, required this.r, this.nombre});
   final ResumenTurno? r;
+  final String? nombre;
 
   @override
   Widget build(BuildContext context) {
@@ -302,8 +305,22 @@ class _Resumen extends StatelessWidget {
             ),
           ),
         );
-    return Column(
+    return Compartible(
+      nombre: 'resumen_del_dia',
+      builder: (context, capturando, boton) => Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 4),
+          child: Row(children: [
+            Expanded(
+              child: Text(
+                capturando && nombre != null ? 'Resumen de hoy · $nombre' : 'Resumen de hoy',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            boton,
+          ]),
+        ),
         GlassCard(
           glow: true,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
@@ -334,6 +351,7 @@ class _Resumen extends StatelessWidget {
           mini('Promedio/carrera', r?.promedio ?? 0, soles, p.texto, Icons.analytics_outlined),
         ]),
       ],
+      ),
     );
   }
 }
