@@ -33,6 +33,11 @@ const P = {
   rojo: { a: [255, 60, 80], b: [255, 140, 60], bg: [[255, 255, 255], [255, 232, 226]], claro: true },
   azul: { a: [90, 170, 255], b: [0, 229, 255], bg: [[16, 36, 90], [3, 7, 22]] },
   cianClaro: { a: [0, 150, 190], b: [90, 70, 220], bg: [[255, 255, 255], [220, 246, 255]], claro: true },
+  rosa: { a: [255, 100, 210], b: [170, 90, 255], bg: [[58, 16, 60], [12, 4, 16]] },
+  violeta: { a: [190, 140, 255], b: [100, 110, 255], bg: [[34, 18, 80], [7, 4, 20]] },
+  turquesa: { a: [40, 240, 210], b: [0, 160, 255], bg: [[6, 50, 56], [2, 12, 16]] },
+  verdeClaro: { a: [0, 170, 110], b: [0, 120, 200], bg: [[255, 255, 255], [224, 250, 238]], claro: true },
+  rosaClaro: { a: [230, 40, 150], b: [130, 70, 230], bg: [[255, 255, 255], [255, 232, 246]], claro: true },
   naranjaClaro: { a: [255, 120, 20], b: [230, 40, 90], bg: [[255, 255, 255], [255, 238, 220]], claro: true },
 };
 
@@ -151,6 +156,37 @@ function disenoVelocimetro() {
   };
 }
 
+function disenoRayo() {
+  const C = { x: 0.5, y: 0.5, r: 0.34 };
+  const rayo = [[0.56, 0.2], [0.34, 0.54], [0.49, 0.54], [0.43, 0.8], [0.68, 0.45], [0.52, 0.45], [0.56, 0.2]];
+  return {
+    relleno: { x: C.x, y: C.y, r: C.r },
+    trazos: [
+      { d: (X, Y) => Math.abs(Math.hypot(X - C.x, Y - C.y) - C.r), w: 0.034, glow: 0.45 },
+      { d: (X, Y) => distPoly(X, Y, rayo), w: 0.046, glow: 0.6, nucleo: true },
+    ],
+    destello: { x: 0.8, y: 0.2, r: 0.05 },
+  };
+}
+function disenoEstrella() {
+  const C = { x: 0.5, y: 0.52 }, R = 0.31, r = 0.13;
+  const est = [];
+  for (let i = 0; i <= 10; i++) {
+    const rr = i % 2 === 0 ? R : r, a = rad(-90 + 36 * i);
+    est.push([C.x + rr * Math.cos(a), C.y + rr * Math.sin(a)]);
+  }
+  const aro = 0.38;
+  return {
+    relleno: { x: C.x, y: C.y, r: aro },
+    trazos: [
+      { d: (X, Y) => Math.abs(Math.hypot(X - C.x, Y - C.y) - aro), w: 0.03, glow: 0.4 },
+      { d: (X, Y) => distPoly(X, Y, est), w: 0.046, glow: 0.6, nucleo: true },
+      { d: (X, Y) => Math.hypot(X - C.x, Y - C.y), w: 0.03, glow: 0.4 },
+    ],
+    destello: { x: 0.82, y: 0.18, r: 0.05 },
+  };
+}
+
 // ── Variantes: id, nombre, diseño, paleta ──────────────────
 const VARIANTES = [
   ['neon', 'Neón clásico', disenoMoneda, P.neon],
@@ -165,6 +201,22 @@ const VARIANTES = [
   ['velocimetro_dorado', 'Velocímetro dorado', disenoVelocimetro, P.oro],
   ['moneda_clara', 'Moneda clara', disenoMoneda, P.cianClaro],
   ['moto_clara', 'Moto clara', disenoMoto, P.naranjaClaro],
+  ['moneda_rosa', 'Moneda rosa', disenoMoneda, P.rosa],
+  ['moneda_violeta', 'Moneda violeta', disenoMoneda, P.violeta],
+  ['moto_turquesa', 'Moto turquesa', disenoMoto, P.turquesa],
+  ['moto_dorada', 'Moto dorada', disenoMoto, P.oro],
+  ['ubicacion_violeta', 'Ubicación violeta', disenoUbicacion, P.violeta],
+  ['ubicacion_turquesa', 'Ubicación turquesa', disenoUbicacion, P.turquesa],
+  ['velocimetro_verde', 'Velocímetro verde', disenoVelocimetro, P.esmeralda],
+  ['velocimetro_fucsia', 'Velocímetro fucsia', disenoVelocimetro, P.fucsia],
+  ['rayo_cian', 'Rayo neón', disenoRayo, P.neon],
+  ['rayo_dorado', 'Rayo dorado', disenoRayo, P.oro],
+  ['rayo_fucsia', 'Rayo fucsia', disenoRayo, P.fucsia],
+  ['estrella_dorada', 'Estrella dorada', disenoEstrella, P.oro],
+  ['estrella_neon', 'Estrella neón', disenoEstrella, P.neon],
+  ['estrella_fuego', 'Estrella fuego', disenoEstrella, P.fuego],
+  ['moneda_verde_clara', 'Moneda verde clara', disenoMoneda, P.verdeClaro],
+  ['rayo_rosa_claro', 'Rayo rosa claro', disenoRayo, P.rosaClaro],
 ];
 
 // ── Color y mezcla ─────────────────────────────────────────

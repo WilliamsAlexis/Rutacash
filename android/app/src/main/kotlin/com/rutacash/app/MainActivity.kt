@@ -145,6 +145,6 @@ class MainActivity : FlutterFragmentActivity() {
 
     companion object {
         private const val CODIGO_PERMISO = 7421
-        private val ICONOS = listOf("neon", "fuego", "esmeralda", "oro", "moto_cian", "moto_fucsia", "ubicacion_lima", "ubicacion_roja", "velocimetro_azul", "velocimetro_dorado", "moneda_clara", "moto_clara")
+        private val ICONOS = listOf("neon", "fuego", "esmeralda", "oro", "moto_cian", "moto_fucsia", "ubicacion_lima", "ubicacion_roja", "velocimetro_azul", "velocimetro_dorado", "moneda_clara", "moto_clara", "moneda_rosa", "moneda_violeta", "moto_turquesa", "moto_dorada", "ubicacion_violeta", "ubicacion_turquesa", "velocimetro_verde", "velocimetro_fucsia", "rayo_cian", "rayo_dorado", "rayo_fucsia", "estrella_dorada", "estrella_neon", "estrella_fuego", "moneda_verde_clara", "rayo_rosa_claro")
     }
 }

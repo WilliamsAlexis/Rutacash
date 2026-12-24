@@ -90,64 +90,37 @@ class PerfilScreen extends StatelessWidget {
         ),
         const SizedBox(height: 20),
 
-        // ── Apariencia ──
-        Text('Apariencia', style: Theme.of(context).textTheme.titleLarge),
+        // ── Personalización (cada opción abre una ventana flotante) ──
+        Text('Personalizar', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 10),
-        SizedBox(
-          width: double.infinity,
-          child: SegmentedButton<bool>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: false, icon: Icon(Icons.dark_mode), label: Text('Oscuro')),
-              ButtonSegment(value: true, icon: Icon(Icons.light_mode), label: Text('Claro')),
-            ],
-            selected: {s.theme.modoClaro},
-            onSelectionChanged: (v) => s.theme.elegirModo(v.first),
-          ),
+        GlassCard(
+          padding: EdgeInsets.zero,
+          child: Column(children: [
+            ListTile(
+              leading: Icon(Icons.palette_outlined, color: p.acento),
+              title: const Text('Apariencia'),
+              subtitle: Text('${paletaPorId(s.theme.idColor).nombre} · ${s.theme.modoClaro ? 'Claro' : 'Oscuro'}'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _ventanaFlotante(context, 'Apariencia', 'Elige el modo y el color de la app.', (_) => const _PanelApariencia()),
+            ),
+            Divider(height: 1, color: p.borde),
+            ListTile(
+              leading: Icon(Icons.text_fields, color: p.acento),
+              title: const Text('Tipo de letra'),
+              subtitle: Text(fuentePorId(s.theme.idFuente).nombre),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _ventanaFlotante(context, 'Tipo de letra', 'Elige la letra que te resulte más cómoda de leer.', (_) => const _PanelFuente()),
+            ),
+            Divider(height: 1, color: p.borde),
+            ListTile(
+              leading: Icon(Icons.apps, color: p.acento),
+              title: const Text('Ícono de la app'),
+              subtitle: const Text('Colores y diseños para el ícono'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _ventanaFlotante(context, 'Ícono de la app', 'Elige el color y el diseño que más te guste.', (_) => const SelectorIcono()),
+            ),
+          ]),
         ),
-        const SizedBox(height: 12),
-        // Dos columnas de altura fija (sin huecos sobrantes).
-        LayoutBuilder(
-          builder: (context, c) {
-            final ancho = (c.maxWidth - 10) / 2;
-            return Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                for (final t in temas)
-                  SizedBox(
-                    width: ancho,
-                    height: 62,
-                    child: _TemaTile(
-                      t: t.enModo(s.theme.modoClaro),
-                      activo: t.id == s.theme.idColor,
-                      onTap: () => s.theme.elegir(t.id),
-                    ),
-                  ),
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 20),
-
-        // ── Tipo de letra ──
-        Text('Tipo de letra', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 4),
-        Text('Elige la letra que te resulte más cómoda de leer.', style: TextStyle(color: p.textoSuave, fontSize: 13)),
-        const SizedBox(height: 10),
-        for (final f in fuentes)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: _FuenteTile(f: f, activo: f.id == s.theme.idFuente, onTap: () => s.theme.elegirFuente(f.id)),
-          ),
-        const SizedBox(height: 12),
-
-        // ── Ícono de la app ──
-        Text('Ícono de la app', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 4),
-        Text('Elige el color y el diseño que más te guste.', style: TextStyle(color: p.textoSuave, fontSize: 13)),
-        const SizedBox(height: 10),
-        const SelectorIcono(),
         const SizedBox(height: 20),
 
         // ── Seguridad ──
@@ -380,6 +353,121 @@ class PerfilScreen extends StatelessWidget {
     } on NubeError catch (e) {
       if (context.mounted) _msg(context, 'No se borró nada: ${e.mensaje}');
     }
+  }
+}
+
+/// Ventana flotante con título, botón X y contenido que se desplaza (para no llenar la pantalla de Perfil).
+Future<void> _ventanaFlotante(BuildContext context, String titulo, String subtitulo, WidgetBuilder cuerpo) {
+  return showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Cerrar',
+    barrierColor: Colors.black54,
+    transitionDuration: const Duration(milliseconds: 250),
+    transitionBuilder: (_, a, __, child) => FadeTransition(
+      opacity: a,
+      child: ScaleTransition(scale: CurvedAnimation(parent: a, curve: Curves.easeOutCubic), child: child),
+    ),
+    pageBuilder: (ctx, _, __) {
+      final p = paletaDe(ctx);
+      return SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Material(
+              color: Colors.transparent,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: 460, maxHeight: MediaQuery.of(ctx).size.height * 0.82),
+                child: GlassCard(
+                  glow: true,
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Expanded(child: Text(titulo, style: Theme.of(ctx).textTheme.titleLarge)),
+                      IconButton(
+                        key: const Key('cerrar_ventana'),
+                        tooltip: 'Cerrar',
+                        icon: Icon(Icons.close, color: p.textoSuave),
+                        onPressed: () => Navigator.of(ctx).pop(),
+                      ),
+                    ]),
+                    Text(subtitulo, style: TextStyle(color: p.textoSuave, fontSize: 13)),
+                    const SizedBox(height: 12),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: cuerpo(ctx),
+                      ),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _PanelApariencia extends StatelessWidget {
+  const _PanelApariencia();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    return Column(children: [
+      SizedBox(
+        width: double.infinity,
+        child: SegmentedButton<bool>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: false, icon: Icon(Icons.dark_mode), label: Text('Oscuro')),
+            ButtonSegment(value: true, icon: Icon(Icons.light_mode), label: Text('Claro')),
+          ],
+          selected: {s.theme.modoClaro},
+          onSelectionChanged: (v) => s.theme.elegirModo(v.first),
+        ),
+      ),
+      const SizedBox(height: 12),
+      // Dos columnas de altura fija (sin huecos sobrantes).
+      LayoutBuilder(
+        builder: (context, c) {
+          final ancho = (c.maxWidth - 10) / 2;
+          return Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final t in temas)
+                SizedBox(
+                  width: ancho,
+                  height: 62,
+                  child: _TemaTile(
+                    t: t.enModo(s.theme.modoClaro),
+                    activo: t.id == s.theme.idColor,
+                    onTap: () => s.theme.elegir(t.id),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    ]);
+  }
+}
+
+class _PanelFuente extends StatelessWidget {
+  const _PanelFuente();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    return Column(children: [
+      for (final f in fuentes)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: _FuenteTile(f: f, activo: f.id == s.theme.idFuente, onTap: () => s.theme.elegirFuente(f.id)),
+        ),
+    ]);
   }
 }
 

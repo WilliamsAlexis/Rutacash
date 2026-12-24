@@ -22,6 +22,22 @@ const iconosApp = <IconoApp>[
   IconoApp('velocimetro_dorado', 'Velocímetro dorado'),
   IconoApp('moneda_clara', 'Moneda clara'),
   IconoApp('moto_clara', 'Moto clara'),
+  IconoApp('moneda_rosa', 'Moneda rosa'),
+  IconoApp('moneda_violeta', 'Moneda violeta'),
+  IconoApp('moto_turquesa', 'Moto turquesa'),
+  IconoApp('moto_dorada', 'Moto dorada'),
+  IconoApp('ubicacion_violeta', 'Ubicación violeta'),
+  IconoApp('ubicacion_turquesa', 'Ubicación turquesa'),
+  IconoApp('velocimetro_verde', 'Velocímetro verde'),
+  IconoApp('velocimetro_fucsia', 'Velocímetro fucsia'),
+  IconoApp('rayo_cian', 'Rayo neón'),
+  IconoApp('rayo_dorado', 'Rayo dorado'),
+  IconoApp('rayo_fucsia', 'Rayo fucsia'),
+  IconoApp('estrella_dorada', 'Estrella dorada'),
+  IconoApp('estrella_neon', 'Estrella neón'),
+  IconoApp('estrella_fuego', 'Estrella fuego'),
+  IconoApp('moneda_verde_clara', 'Moneda verde clara'),
+  IconoApp('rayo_rosa_claro', 'Rayo rosa claro'),
 ];
 
 const _canal = MethodChannel('rutacash/icono');

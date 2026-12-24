@@ -15,6 +15,13 @@ const fuentes = <Fuente>[
   Fuente('quicksand', 'Suave', 'Quicksand', 'Quicksand'),
   Fuente('space', 'Técnica', 'SpaceGrotesk', 'SpaceGrotesk'),
   Fuente('comfortaa', 'Divertida', 'Comfortaa', 'Nunito'),
+  Fuente('exo2', 'Digital', 'Exo2', 'Exo2'),
+  Fuente('fredoka', 'Alegre', 'Fredoka', 'Fredoka'),
+  Fuente('raleway', 'Fina', 'Raleway', 'Raleway'),
+  Fuente('opensans', 'Clásica', 'OpenSans', 'OpenSans'),
+  Fuente('lora', 'Con serifa', 'Lora', 'Lora'),
+  Fuente('playfair', 'Lujo', 'PlayfairDisplay', 'Lora'),
+  Fuente('oswald', 'Compacta', 'Oswald', 'OpenSans'),
 ];
 
 Fuente fuentePorId(String? id) => fuentes.firstWhere((f) => f.id == id, orElse: () => fuentes.first);

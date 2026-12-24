@@ -10,3 +10,19 @@ velocimetro_azul|Velocímetro azul
 velocimetro_dorado|Velocímetro dorado
 moneda_clara|Moneda clara
 moto_clara|Moto clara
+moneda_rosa|Moneda rosa
+moneda_violeta|Moneda violeta
+moto_turquesa|Moto turquesa
+moto_dorada|Moto dorada
+ubicacion_violeta|Ubicación violeta
+ubicacion_turquesa|Ubicación turquesa
+velocimetro_verde|Velocímetro verde
+velocimetro_fucsia|Velocímetro fucsia
+rayo_cian|Rayo neón
+rayo_dorado|Rayo dorado
+rayo_fucsia|Rayo fucsia
+estrella_dorada|Estrella dorada
+estrella_neon|Estrella neón
+estrella_fuego|Estrella fuego
+moneda_verde_clara|Moneda verde clara
+rayo_rosa_claro|Rayo rosa claro

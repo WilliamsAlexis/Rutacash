@@ -1,7 +1,7 @@
 name: rutacash
 description: Rutacash - control de ingresos y egresos diarios para mototaxistas. 100% offline.
 publish_to: "none"
-version: 1.21.0+42
+version: 1.22.0+43
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -79,6 +79,27 @@ flutter:
     - family: Comfortaa
       fonts:
         - asset: assets/fonts/Comfortaa-Variable.ttf
+    - family: Exo2
+      fonts:
+        - asset: assets/fonts/Exo2-Variable.ttf
+    - family: Fredoka
+      fonts:
+        - asset: assets/fonts/Fredoka-Variable.ttf
+    - family: Raleway
+      fonts:
+        - asset: assets/fonts/Raleway-Variable.ttf
+    - family: Lora
+      fonts:
+        - asset: assets/fonts/Lora-Variable.ttf
+    - family: PlayfairDisplay
+      fonts:
+        - asset: assets/fonts/PlayfairDisplay-Variable.ttf
+    - family: Oswald
+      fonts:
+        - asset: assets/fonts/Oswald-Variable.ttf
+    - family: OpenSans
+      fonts:
+        - asset: assets/fonts/OpenSans-Variable.ttf
 
 # ---- Ícono de la app (flutter pub run flutter_launcher_icons) ----
 flutter_launcher_icons:
